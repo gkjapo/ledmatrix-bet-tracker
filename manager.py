@@ -117,12 +117,38 @@ class BetTrackerPlugin(BasePlugin):
         self.start_record = [int(number(get(name)) or 0) for name in
                              ("starting_wins", "starting_losses", "starting_pushes")]
         self.start_profit = number(get("starting_profit")) or 0
+        self.start_leagues = self._read_start(get("starting_leagues", []))
+        # The overall numbers include the leagues. Left at 0, the leagues are added up.
+        if not any(self.start_record):
+            self.start_record = [sum(column) for column in zip(
+                [0, 0, 0], *(start["record"] for start in self.start_leagues.values()))]
+        if not self.start_profit:
+            self.start_profit = round(sum(
+                start["profit"] for start in self.start_leagues.values()), 2)
         self.settled_days = int(get("settled_days", 1))
         self.seconds_per_bet = int(get("seconds_per_bet", 6))
         self.max_duration = int(get("max_duration", 90))
         self.live_update_interval = int(get("live_update_interval", 60))
         self.update_interval = int(get("update_interval", 1800))
         self.tickets = self._read_tickets(get("bets", []))
+
+    @staticmethod
+    def _read_start(rows):
+        """league -> its record and profit from before the plugin was used."""
+        leagues = {}
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or (row.get("league") or "nfl") not in LEAGUES:
+                continue
+            record = [max(0, int(number(row.get(name)) or 0))
+                      for name in ("wins", "losses", "pushes")]
+            profit = number(row.get("profit")) or 0
+            if not any(record) and not profit:
+                continue  # a row that was added but not filled in
+            start = leagues.setdefault(row.get("league") or "nfl",
+                                       {"record": [0, 0, 0], "profit": 0})
+            start["record"] = [a + b for a, b in zip(start["record"], record)]
+            start["profit"] += profit
+        return leagues
 
     def _read_tickets(self, rows):
         """The table as a list of bets, each a list of legs. Parlay rows are joined."""
@@ -305,12 +331,22 @@ class BetTrackerPlugin(BasePlugin):
 
     def _breakdown(self, results, field):
         """Cards listing each league or bet type, all time, the most bets first."""
-        groups = {}
+        starts = self.start_leagues if field == "league" else {}
+        groups = {name: [] for name in starts}
         for result in results:
             groups.setdefault(result[field], []).append(result)
-        rows = [{"label": GROUP_LABELS.get(name, name.upper()), **tally(group)}
-                for name, group in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0]))]
+        rows = []
+        for name, group in sorted(groups.items()):
+            row = {"label": GROUP_LABELS.get(name, name.upper()), **tally(group)}
+            if name in starts:
+                row["record"] = [a + b for a, b in zip(row["record"], starts[name]["record"])]
+                row["profit"] = round(row["profit"] + starts[name]["profit"], 2)
+                row["no_money"] = not group and not starts[name]["profit"]  # never entered
+            rows.append(row)
+        rows.sort(key=lambda row: -sum(row["record"]))
         size = max(2, min(6, self.display_manager.height // 10))
+        if len(rows) <= size:
+            size = max(1, len(rows))  # one card: use the whole height
         return [{"breakdown": field, "rows": rows[i:i + size], "size": size, "legs": []}
                 for i in range(0, len(rows), size)]
 
@@ -593,13 +629,18 @@ class BetTrackerPlugin(BasePlugin):
             cells = [(label if wide else SHORT_LABELS.get(label, label), WHITE),
                      (f"{won}-{lost}" + (f"-{push}" if push and wide else ""), WHITE)]
             if not self.hide_amounts:
-                cells.append((money(round(total), sign=True) if wide else short_money(total),
+                cash = money(round(total), sign=True) if wide else short_money(total)
+                cells.append(("" if row.get("no_money") else cash,
                               GREEN if total > 0 else RED if total < 0 else GREY))
             if self.show_roi and (wide or self.hide_amounts):  # no room for both on 64
                 cells.append(("" if row["roi"] is None else percent(row["roi"]), GREY))
             table.append(cells)
         # Columns as wide as their longest text, so that the letters come out alike.
         widths = [max(1, *(len(text) for text, _ in column)) for column in zip(*table)]
+        if not wide and not self.hide_amounts and sum(widths) * 4 + 4 > box.w:
+            # Part of an amount would mislead: let the record's color tell instead.
+            widths = widths[:2]
+            table = [[label, (record, ink)] for label, (record, _), (_, ink) in table]
         # Rows keep their height when the last card has fewer of them.
         for region, cells in zip(box.split_v(*[1] * card["size"], gap=1), table):
             for i, (area, (text, ink)) in enumerate(zip(

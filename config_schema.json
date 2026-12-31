@@ -239,7 +239,7 @@
       "type": "boolean",
       "default": false,
       "title": "Show Results by League",
-      "description": "All-time record and profit for each league. Starting totals are not included"
+      "description": "All-time record and profit for each league, with your starting records by league"
     },
     "show_bet_type_breakdown": {
       "type": "boolean",
@@ -253,7 +253,7 @@
       "minimum": 0,
       "maximum": 100000,
       "title": "Starting Wins",
-      "description": "Wins from before you used this plugin. Counted in all time only"
+      "description": "Overall wins from before you used this plugin, all leagues together. Counted in all time only"
     },
     "starting_losses": {
       "type": "integer",
@@ -261,7 +261,7 @@
       "minimum": 0,
       "maximum": 100000,
       "title": "Starting Losses",
-      "description": "Losses from before you used this plugin. Counted in all time only"
+      "description": "Overall losses from before you used this plugin, all leagues together. Counted in all time only"
     },
     "starting_pushes": {
       "type": "integer",
@@ -269,7 +269,7 @@
       "minimum": 0,
       "maximum": 100000,
       "title": "Starting Pushes",
-      "description": "Pushes from before you used this plugin. Counted in all time only"
+      "description": "Overall pushes from before you used this plugin, all leagues together. Counted in all time only"
     },
     "starting_profit": {
       "type": "number",
@@ -277,7 +277,108 @@
       "minimum": -100000000,
       "maximum": 100000000,
       "title": "Starting Profit $",
-      "description": "Profit from before you used this plugin; negative for a loss. Counted in all time only, and not in return on investment"
+      "description": "Optional. Overall profit from before you used this plugin; negative for a loss. Counted in all time only, and not in return on investment"
+    },
+    "starting_leagues": {
+      "type": "array",
+      "default": [],
+      "maxItems": 30,
+      "title": "Starting Records by League",
+      "x-widget": "array-table",
+      "x-columns": [
+        "league",
+        "wins",
+        "losses",
+        "pushes",
+        "profit"
+      ],
+      "description": "Optional. One row per league, from before you used this plugin. The overall numbers above should include these; leave those at 0 to have the leagues added up for you",
+      "items": {
+        "type": "object",
+        "title": "League",
+        "properties": {
+          "league": {
+            "type": "string",
+            "enum": [
+              "nfl",
+              "ncaaf",
+              "nba",
+              "ncaam",
+              "wnba",
+              "mlb",
+              "nhl",
+              "epl",
+              "laliga",
+              "seriea",
+              "bundesliga",
+              "ligue1",
+              "mls",
+              "ucl"
+            ],
+            "default": "nfl",
+            "title": "League",
+            "x-options": {
+              "labels": {
+                "nfl": "NFL",
+                "ncaaf": "College football",
+                "nba": "NBA",
+                "ncaam": "College basketball (M)",
+                "wnba": "WNBA",
+                "mlb": "MLB",
+                "nhl": "NHL",
+                "epl": "Premier League",
+                "laliga": "La Liga",
+                "seriea": "Serie A",
+                "bundesliga": "Bundesliga",
+                "ligue1": "Ligue 1",
+                "mls": "MLS",
+                "ucl": "Champions League"
+              }
+            }
+          },
+          "wins": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 0,
+            "maximum": 100000,
+            "title": "Wins"
+          },
+          "losses": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 0,
+            "maximum": 100000,
+            "title": "Losses"
+          },
+          "pushes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "minimum": 0,
+            "maximum": 100000,
+            "title": "Pushes"
+          },
+          "profit": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": null,
+            "minimum": -100000000,
+            "maximum": 100000000,
+            "title": "Profit $",
+            "description": "Optional. Negative for a loss"
+          }
+        }
+      }
     },
     "settled_days": {
       "type": "integer",
@@ -343,6 +444,7 @@
     "starting_losses",
     "starting_pushes",
     "starting_profit",
+    "starting_leagues",
     "settled_days",
     "seconds_per_bet",
     "max_duration",

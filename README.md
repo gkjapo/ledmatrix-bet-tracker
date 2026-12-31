@@ -99,8 +99,7 @@ If the file is ever damaged, it is kept next to the new one with `unreadable` in
 - **Periods:** a bet belongs to the date of its game, or of a parlay's last leg, not to the
   day it was graded. A bet without a date counts in all time only. "Today" follows the
   LEDMatrix time zone, and weeks start on Monday.
-- **Starting totals** count in all time only. They have no league or bet type, so the
-  breakdowns leave them out.
+- **Starting totals** count in all time only. See below.
 - **Return on investment** is profit divided by the amount risked on settled bets. A push
   counts as risked. A bonus bet's stake does not, but what it wins is profit. Starting
   profit is left out, because the amount risked for it isn't known.
@@ -108,7 +107,25 @@ If the file is ever damaged, it is kept next to the new one with `unreadable` in
   percentage and still shows if you turn it on.
 - **Breakdowns** cover all time. A parlay across leagues is listed as `MIXED`. On panels 64
   wide, names are shortened, pushes are left out, and return on investment appears only
-  when amounts are hidden.
+  when amounts are hidden. If a long record leaves no room for the amounts, the record is
+  green when you are up and red when you are down.
+
+## Starting from an earlier record
+
+You can enter what you had won and lost before you used the plugin. All of it is optional,
+and you can fill in the record without the money.
+
+- **Overall:** `starting_wins`, `starting_losses`, `starting_pushes` and `starting_profit`.
+- **By league:** one row per league under **Starting Records by League**. These also show in
+  the results by league, if you turn those on.
+
+The overall numbers should include the leagues; they are not added together. If you leave
+the overall record at 0, the league records are added up for you, and the same goes for
+profit. So fill in both only when your overall record has bets that are in no league row.
+
+Don't include bets that are in the table or were already saved by the plugin, or they count
+twice. If you leave a league's profit empty, its profit covers only bets the plugin followed.
+Results by bet type leave out starting totals.
 
 ## Settings
 
@@ -124,6 +141,7 @@ If the file is ever damaged, it is kept next to the new one with `unreadable` in
 | `show_bet_type_breakdown` | off | Record and profit for each bet type |
 | `starting_wins`, `starting_losses`, `starting_pushes` | 0 | Your record from before you used the plugin |
 | `starting_profit` | 0 | Your profit from before; negative for a loss |
+| `starting_leagues` | empty | Your record and profit from before, for each league |
 | `settled_days` | 1 | Days a finished bet keeps its own screen |
 | `seconds_per_bet` | 6 | Time per bet. A parlay gets at least 3 seconds per leg |
 | `max_duration` | 90 | Longest turn, in seconds |

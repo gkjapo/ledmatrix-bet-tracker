@@ -319,6 +319,48 @@ def test_starting_totals_show_without_any_bet(path):
     assert totals(plugin) == ([0, 0, 0], -3)
 
 
+LEAGUES_BEFORE = [{"league": "nfl", "wins": 30, "losses": 25, "pushes": 2, "profit": 140.5},
+                  {"league": "nba", "wins": 10, "losses": 12, "pushes": None, "profit": None}]
+
+
+def by_league(plugin):
+    return {row["label"]: (row["record"], row["profit"]) for card in plugin.data["cards"]
+            if card.get("breakdown") == "league" for row in card["rows"]}
+
+
+def test_starting_leagues_add_up_when_overall_is_empty(path):
+    plugin = start(path, [won()], starting_leagues=LEAGUES_BEFORE, show_league_breakdown=True,
+                   summary_periods=["year", "all"])
+    assert totals(plugin) == ([41, 37, 2], 150.5)
+    assert totals(plugin, "year")[0][1] == 0
+    assert by_league(plugin) == {"NFL": ([31, 25, 2], 150.5), "NBA": ([10, 12, 0], 0)}
+
+
+def test_starting_overall_includes_the_leagues(path):
+    plugin = start(path, [], starting_leagues=LEAGUES_BEFORE, starting_wins=100,
+                   starting_losses=90)
+    assert totals(plugin) == ([100, 90, 0], 140.5)  # no overall profit: the leagues' profit
+    save(plugin, [], starting_profit=-20)
+    assert totals(plugin) == ([100, 90, 0], -20)
+
+
+def test_starting_leagues_odd_rows(path):
+    rows = [None, {}, {"league": "cricket", "wins": 5}, {"league": "mlb"},
+            {"league": "nhl", "wins": 1}, {"league": "nhl", "losses": 2, "profit": -5}]
+    plugin = start(path, [], starting_leagues=rows, show_league_breakdown=True)
+    assert by_league(plugin) == {"NHL": ([1, 2, 0], -5)} and totals(plugin) == ([1, 2, 0], -5)
+    save(plugin, [], starting_leagues=[{}])
+    assert plugin.data is None
+
+
+def test_a_league_without_profit_shows_no_amount(path):
+    plugin = start(path, [], starting_leagues=LEAGUES_BEFORE[1:], show_league_breakdown=True)
+    drawn = []
+    plugin.draw_fit = lambda text, *a, **k: drawn.append(text)
+    plugin._draw_card(plugin.data["cards"][-1], 0)
+    assert drawn == ["NBA", "10-12"]
+
+
 # -- periods ---------------------------------------------------------------
 
 def test_period_edges():
@@ -488,6 +530,7 @@ def test_new_schema_defaults_match_the_code():
     props = json.loads((Path(__file__).with_name("config_schema.json")).read_text(encoding="utf-8"))
     props, plugin = props["properties"], make([], [])
     assert plugin.periods == props["summary_periods"]["default"]
+    assert props["starting_leagues"]["default"] == [] and plugin.start_leagues == {}
     assert [plugin.show_roi, plugin.show_leagues, plugin.show_types] == [
         props[name]["default"] for name in
         ("show_roi", "show_league_breakdown", "show_bet_type_breakdown")]
