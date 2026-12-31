@@ -2,7 +2,7 @@
 
 A plugin for [LEDMatrix](https://github.com/ChuckBuilds/LEDMatrix).
 
-![Every card, drawn with made-up bets](preview.png)
+![Every card without team logos, drawn with made-up bets](preview.png)
 
 Type in each bet once. The panel then follows it with live scores and shows whether it
 is winning, losing or settled, and what you are up or down overall.
@@ -47,6 +47,12 @@ The slider button at the end of a row holds three more boxes: **Actual payout**
 `+3.5` is how far you are ahead after the line. `Need 13` is what an over still needs.
 A parlay shows one block per leg and steps through them. The last screen shows your
 win-loss record, profit or loss, open bets and the amount at risk.
+
+Both teams' logos are shown with each bet: away on the left and home on the right, or above
+the bet on panels at least 48 tall. The score between them is in the same order. To make
+room, `$20>$18.18` stands for $20 to win $18.18. A bet is shown as text only when its game
+isn't found, when a logo is missing, or on a 64x32 panel. Turn off `show_logos` to always
+have text only, as in the picture above.
 
 | Message | What to do |
 |---|---|
@@ -134,6 +140,7 @@ Results by bet type leave out starting totals.
 | `enabled` | off | Show this plugin in the rotation |
 | `bets` | empty | The table above, up to 200 rows |
 | `hide_amounts` | off | Leave all dollar amounts off the panel |
+| `show_logos` | on | Show both teams' logos with each bet |
 | `show_summary` | on | Show the summary screens |
 | `summary_periods` | all time | A summary for today, this week, this month, this year or all time |
 | `show_roi` | off | Add return on investment to the summaries and breakdowns |
@@ -148,6 +155,13 @@ Results by bet type leave out starting totals.
 | `live_priority` | off | Stay on the panel while one of your games is on |
 | `live_update_interval` | 60 | Seconds between live score updates |
 | `update_interval` | 1800 | Seconds between checks before a game |
+
+## Where the logos come from
+
+NFL, NBA, MLB and NHL logos come with LEDMatrix. Others are downloaded once from ESPN, which
+already supplies the scores, and kept in `assets/plugins/bet-tracker/logos` in the LEDMatrix
+folder. They are kept by team number, because some teams share an abbreviation. You can
+delete that folder at any time. Logos belong to their teams, and none are part of this plugin.
 
 ## Limits
 

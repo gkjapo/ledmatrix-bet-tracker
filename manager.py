@@ -19,6 +19,7 @@ from bet_tracker_grading import (
     LEAGUES, combine, find_game, judge, leg_label, profit, slim_events, win_amount,
 )
 from bet_tracker_history import PERIODS, History, in_period, tally
+from bet_tracker_logos import Logos, team_key
 
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/{}/{}/scoreboard"
 CACHE_SECONDS = 400 * 86400  # finished games do not change
@@ -75,6 +76,14 @@ def percent(value):
     return f"{value:+.0f}%" if abs(value) >= 10 else f"{value:+.1f}%"
 
 
+def is_preview(cache_manager):
+    return type(cache_manager).__module__.startswith("src.plugin_system.testing")
+
+
+def matrix_root():
+    return Path(base_plugin.__file__).resolve().parents[2]
+
+
 def history_path(plugin_id, cache_manager):
     """The history file, or None in a preview.
 
@@ -82,10 +91,9 @@ def history_path(plugin_id, cache_manager):
     bets, and hand them a stand-in from the core's testing package. Those bets must
     not end up in the real history.
     """
-    if type(cache_manager).__module__.startswith("src.plugin_system.testing"):
+    if is_preview(cache_manager):
         return None
-    root = Path(base_plugin.__file__).resolve().parents[2]
-    return root / "assets" / "plugins" / plugin_id / "uploads" / "history.json"
+    return matrix_root() / "assets" / "plugins" / plugin_id / "uploads" / "history.json"
 
 
 class BetTrackerPlugin(BasePlugin):
@@ -96,6 +104,7 @@ class BetTrackerPlugin(BasePlugin):
         self.days = {}    # (league, "YYYY-MM-DD") -> {"fetched": time, "events": [...]}
         self.failed = {}  # the same key -> when its last fetch failed
         self.history = History(history_path(plugin_id, cache_manager), self.logger)
+        self.logos = Logos(matrix_root(), plugin_id, not is_preview(cache_manager), self.logger)
         self.data = None  # {"cards": [...], "live": bool}; replaced whole
         self._index = 0
         self._card_started = None
@@ -107,6 +116,7 @@ class BetTrackerPlugin(BasePlugin):
         """Read every setting here, so a save in the web UI applies them all."""
         get = self.config.get
         self.hide_amounts = bool(get("hide_amounts", False))
+        self.show_logos = bool(get("show_logos", True))
         self.show_summary = bool(get("show_summary", True))
         chosen = get("summary_periods", ["all"])
         chosen = chosen if isinstance(chosen, list) else []
@@ -241,6 +251,8 @@ class BetTrackerPlugin(BasePlugin):
         waits = [3600] + [when - now for when in self._due(now).values()]
         if self.history.pending:
             waits.append(HISTORY_RETRY)
+        if self.show_logos and self.logos.missing():
+            waits.append(0)
         if self.periods != ["all"]:  # "today" has to end at midnight
             zone = self._zone()
             tomorrow = datetime.fromtimestamp(now, zone).date() + timedelta(days=1)
@@ -261,6 +273,8 @@ class BetTrackerPlugin(BasePlugin):
         wanted = {(leg["league"], leg["day"]) for legs in self.tickets for leg in legs}
         self.days = {key: day for key, day in self.days.items() if key in wanted}
         self._publish()
+        if self.show_logos:
+            self.logos.load()
 
     def _fetch(self, key):
         sport, league, extra = LEAGUES[key[0]]
@@ -311,6 +325,8 @@ class BetTrackerPlugin(BasePlugin):
                 cards += self._breakdown(results, "league")
             if self.show_types:
                 cards += self._breakdown(results, "kind")
+            self.logos.want([team for card in cards for leg in card["legs"]
+                             for team in leg["teams"]])
             live = any(leg["live"] for card in cards for leg in card["legs"])
             self.data = {"cards": cards, "live": live} if cards else None
 
@@ -377,7 +393,7 @@ class BetTrackerPlugin(BasePlugin):
 
     def _leg_view(self, leg):
         view = {"label": leg_label(leg), "state": leg["result"], "note": "", "live": False,
-                "score": "", "clock": "", "when": leg["day"] or "9"}
+                "score": "", "points": "", "teams": [], "clock": "", "when": leg["day"] or "9"}
         manual = leg["result"] != "auto"
         stored = self.days.get((leg["league"], leg["day"]))
         # known: this state is not just a missing score. found: nor a missing game.
@@ -399,12 +415,14 @@ class BetTrackerPlugin(BasePlugin):
             return view
         away, home = event["away"], event["home"]
         view["label"] = leg_label(leg, event[where]["abbr"])
+        view["teams"] = [(leg["league"], away), (leg["league"], home)]
         view["when"] = event["start"] or leg["day"]
         if event["state"] == "pre":
             view["score"] = f"{away['abbr']} @ {home['abbr']}"
             view["clock"] = self._kickoff(event, leg["day"])
         else:
             view["score"] = f"{away['abbr']} {away['score']} {home['abbr']} {home['score']}"
+            view["points"] = f"{away['score']}-{home['score']}"
             # "4:12 - 3rd" reads faster as "3rd 4:12"
             view["clock"] = " ".join(reversed(event["detail"].split(" - ", 1)))
         if not manual:
@@ -496,6 +514,15 @@ class BetTrackerPlugin(BasePlugin):
         box = box.right_col(box.w - bar - 1)
         legs = card["legs"]
         leg = legs[int(elapsed // LEG_SECONDS) % len(legs)]
+        logos = self._leg_logos(leg)
+        if logos and height >= 48:
+            self._draw_logos_above(card, leg, logos, box, color)
+            return
+        if logos and width >= 96:
+            box = self._draw_logos_beside(logos, box)
+            if box.w < 96:
+                self._draw_between(card, leg, box, color)
+                return
         parlay = len(legs) > 1
         tall = height >= 48
 
@@ -539,6 +566,112 @@ class BetTrackerPlugin(BasePlugin):
             self._pair(right, "", cash, color, GREY)
         else:
             self._pair(low, cash, "", GREY, GREY)
+
+    # Logos: away on the left and home on the right, as on a scoreboard. Without
+    # both of them, or on a 64x32 panel, the bet is drawn as text only.
+
+    def _leg_logos(self, leg):
+        if not self.show_logos or not leg["teams"]:
+            return None
+        found = [(key, self.logos.get(key)) for key in
+                 (team_key(league, team) for league, team in leg["teams"])]
+        return found if all(image for _, image in found) else None
+
+    def _draw_logos(self, logos, left, right):
+        for (key, image), region in zip(logos, (left, right)):
+            self.draw_image(image, region, cache_key=f"bet-tracker:{key}")
+
+    def _draw_logos_beside(self, logos, box):
+        size = min(box.h, box.w * 23 // 100)
+        self._draw_logos(logos, box.left_col(size), box.right_col(size))
+        return box.left_col(box.w - size - 2).right_col(box.w - 2 * size - 4)
+
+    @staticmethod
+    def _fits(region, *texts):
+        """Whether texts side by side fit in the smallest letters, 4 pixels each."""
+        return 4 * sum(map(len, texts)) + 3 * (len(texts) - 1) <= region.w
+
+    @staticmethod
+    def _title(card, leg):
+        if len(card["legs"]) == 1:
+            return leg["label"]
+        odds = f" {card['odds']:+.0f}" if card["odds"] else ""
+        return f"{len(card['legs'])}-LEG{odds}"
+
+    @staticmethod
+    def _settled(card):
+        return {"won": "WON", "lost": "LOST", "push": "PUSH"}.get(card["state"])
+
+    def _note(self, card, leg):
+        if card["state"] == "check":
+            return card["note"]
+        return "" if self._settled(card) else leg["note"]
+
+    def _draw_between(self, card, leg, box, color):
+        """Three short rows between two logos."""
+        top, mid, low = box.split_v(4, 3, 3, gap=1)
+        legs, note = card["legs"], self._note(card, leg)
+        if len(legs) > 1:
+            self._pair(top, self._title(card, leg), "", WHITE, WHITE)
+            side = leg["points"] or leg["clock"]
+            self._pair(mid, leg["label"], side if self._fits(mid, leg["label"], side) else "",
+                       COLORS[leg["state"]], WHITE)
+            if card["state"] == "check":
+                self._pair(low, note, "", color, color)
+                return
+            cash = self._cash(card, True)
+            left, right = low.split_h(3 * len(legs), 4 * len(cash), gap=2) if cash else (low, low)
+            self._leg_blocks(left, legs)
+            self._pair(right, "", cash, color, GREY)
+            return
+        self._pair(top, leg["label"], "", WHITE, WHITE)
+        clock = leg["clock"].replace("End of", "End")
+        if card["state"] == "check":
+            clock = ""  # the note says why
+        self._pair(mid, leg["points"], self._settled(card) or clock, WHITE, color)
+        cash = self._cash(card, True).replace(" to win ", ">")
+        if not self._fits(low, cash, note):
+            cash = self._cash(card, False)
+        if not self._fits(low, cash, note):
+            cash = ""
+        self._pair(low, cash, note, GREY, color)
+
+    def _draw_logos_above(self, card, leg, logos, box, color):
+        """Logos and score on top, and the bet below them over the whole width."""
+        above, below = box.split_v(9, 11, gap=1)
+        score = leg["points"] or "@"
+        size = min(above.h, above.w * 36 // 100, (above.w - 4 * len(score) - 6) // 2)
+        self._draw_logos(logos, above.left_col(size), above.right_col(size))
+        middle = above.left_col(above.w - size - 2).right_col(above.w - 2 * size - 4)
+        self.draw_fit(score, middle, color=WHITE, ladder=LADDER_GRID)
+        top, mid, low = below.split_v(1, 1, 1, gap=1)
+        legs, note = card["legs"], self._note(card, leg)
+        cash = self._cash(card, box.w >= 88)
+        if len(legs) > 1:
+            status = self._settled(card) or f"{self._hits(legs)}/{len(legs)}"
+            title = self._title(card, leg)
+            if not self._fits(top, title, status):
+                title = title.split()[0]  # leave out the odds
+            self._pair(top, title, status, WHITE, color)
+            side = leg["clock"] if self._fits(mid, leg["label"], leg["clock"]) else ""
+            self._pair(mid, leg["label"], side, COLORS[leg["state"]], WHITE)
+            if card["state"] == "check":
+                self._pair(low, note, "", color, color)
+                return
+            left, right = low.split_h(1, 1, gap=2)
+            self._leg_blocks(left, legs)
+            self._pair(right, "", cash, color, GREY)
+            return
+        status = self._settled(card) or leg["clock"]
+        if note == status:
+            note = ""
+        above_status = self._fits(top, leg["label"], note)
+        self._pair(top, leg["label"], note if above_status else "", WHITE, color)
+        self._pair(mid, status, "", color, color)
+        if above_status:
+            self._pair(low, cash, "", GREY, GREY)
+        else:
+            self._pair(low, cash if self._fits(low, cash, note) else "", note, GREY, color)
 
     @staticmethod
     def _hits(legs):

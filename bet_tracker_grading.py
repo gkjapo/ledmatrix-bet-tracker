@@ -64,6 +64,7 @@ def slim_events(payload):
                               ("displayName", "shortDisplayName", "location", "name", "nickname")
                               if team.get(k)],
                     "score": _score(side.get("score")),
+                    "id": str(team.get("id") or ""), "logo": str(team.get("logo") or ""),
                 }
             events.append({
                 "id": str(event.get("id")), "start": str(event.get("date") or ""),

@@ -194,6 +194,12 @@
       "title": "Hide Dollar Amounts",
       "description": "Show the bets without any money, for a panel other people can see"
     },
+    "show_logos": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show Team Logos",
+      "description": "Show both teams' logos with each bet. Needs a panel at least 96 wide or 48 tall. Missing logos are downloaded from ESPN"
+    },
     "show_summary": {
       "type": "boolean",
       "default": true,
@@ -435,6 +441,7 @@
     "enabled",
     "bets",
     "hide_amounts",
+    "show_logos",
     "show_summary",
     "summary_periods",
     "show_roi",

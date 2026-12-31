@@ -534,5 +534,6 @@ def test_new_schema_defaults_match_the_code():
     assert [plugin.show_roi, plugin.show_leagues, plugin.show_types] == [
         props[name]["default"] for name in
         ("show_roi", "show_league_breakdown", "show_bet_type_breakdown")]
+    assert plugin.show_logos == props["show_logos"]["default"]
     assert plugin.start_record + [plugin.start_profit] == [
         props[f"starting_{name}"]["default"] for name in ("wins", "losses", "pushes", "profit")]
