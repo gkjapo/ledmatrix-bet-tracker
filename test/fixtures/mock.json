@@ -1,0 +1,117 @@
+{
+ "bet-tracker_nfl_2026-01-11": {
+  "fetched": 1768161600,
+  "events": [
+   {
+    "id": "BUFKC",
+    "start": "2026-01-11T18:00Z",
+    "time_known": true,
+    "state": "in",
+    "completed": false,
+    "status": "",
+    "detail": "4:12 - 3rd",
+    "away": {
+     "abbr": "BUF",
+     "names": [
+      "Buffalo Bills",
+      "Bills"
+     ],
+     "score": 14
+    },
+    "home": {
+     "abbr": "KC",
+     "names": [
+      "Kansas City Chiefs",
+      "Chiefs"
+     ],
+     "score": 21
+    }
+   },
+   {
+    "id": "PHIDAL",
+    "start": "2026-01-11T23:00Z",
+    "time_known": true,
+    "state": "pre",
+    "completed": false,
+    "status": "",
+    "detail": "",
+    "away": {
+     "abbr": "PHI",
+     "names": [
+      "Philadelphia Eagles",
+      "Eagles"
+     ],
+     "score": 0
+    },
+    "home": {
+     "abbr": "DAL",
+     "names": [
+      "Dallas Cowboys",
+      "Cowboys"
+     ],
+     "score": 0
+    }
+   }
+  ]
+ },
+ "bet-tracker_nba_2026-01-11": {
+  "fetched": 1768161600,
+  "events": [
+   {
+    "id": "LALGS",
+    "start": "2026-01-11T18:00Z",
+    "time_known": true,
+    "state": "in",
+    "completed": false,
+    "status": "",
+    "detail": "8:40 - 4th",
+    "away": {
+     "abbr": "LAL",
+     "names": [
+      "Los Angeles Lakers",
+      "Lakers"
+     ],
+     "score": 88
+    },
+    "home": {
+     "abbr": "GS",
+     "names": [
+      "Golden State Warriors",
+      "Warriors"
+     ],
+     "score": 97
+    }
+   }
+  ]
+ },
+ "bet-tracker_nhl_2026-01-10": {
+  "fetched": 1768161600,
+  "events": [
+   {
+    "id": "NYRBOS",
+    "start": "2026-01-10T18:00Z",
+    "time_known": true,
+    "state": "post",
+    "completed": true,
+    "status": "",
+    "detail": "Final",
+    "away": {
+     "abbr": "NYR",
+     "names": [
+      "New York Rangers",
+      "Rangers"
+     ],
+     "score": 4
+    },
+    "home": {
+     "abbr": "BOS",
+     "names": [
+      "Boston Bruins",
+      "Bruins"
+     ],
+     "score": 2
+    }
+   }
+  ]
+ }
+}

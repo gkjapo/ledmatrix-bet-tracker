@@ -1,0 +1,266 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Bet Tracker",
+  "description": "Type in each bet once; scores and results follow by themselves",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Enabled",
+      "description": "Show this plugin in the rotation"
+    },
+    "bets": {
+      "type": "array",
+      "default": [],
+      "maxItems": 200,
+      "title": "Bets",
+      "x-widget": "array-table",
+      "x-columns": [
+        "league",
+        "game_date",
+        "team",
+        "bet_type",
+        "line",
+        "odds",
+        "stake",
+        "parlay",
+        "result"
+      ],
+      "description": "One row per bet. For a parlay, add one row per leg and give them all the same Parlay name; put the stake and total odds on the first row. The slider button on a row holds payout, bonus bet and doubleheader",
+      "items": {
+        "type": "object",
+        "title": "Bet",
+        "properties": {
+          "league": {
+            "type": "string",
+            "enum": [
+              "nfl",
+              "ncaaf",
+              "nba",
+              "ncaam",
+              "wnba",
+              "mlb",
+              "nhl",
+              "epl",
+              "laliga",
+              "seriea",
+              "bundesliga",
+              "ligue1",
+              "mls",
+              "ucl"
+            ],
+            "default": "nfl",
+            "title": "League",
+            "x-options": {
+              "labels": {
+                "nfl": "NFL",
+                "ncaaf": "College football",
+                "nba": "NBA",
+                "ncaam": "College basketball (M)",
+                "wnba": "WNBA",
+                "mlb": "MLB",
+                "nhl": "NHL",
+                "epl": "Premier League",
+                "laliga": "La Liga",
+                "seriea": "Serie A",
+                "bundesliga": "Bundesliga",
+                "ligue1": "Ligue 1",
+                "mls": "MLS",
+                "ucl": "Champions League"
+              }
+            }
+          },
+          "game_date": {
+            "type": "string",
+            "default": "",
+            "x-widget": "date-picker",
+            "title": "Game date",
+            "description": "The day the game is played, US Eastern time"
+          },
+          "team": {
+            "type": "string",
+            "default": "",
+            "maxLength": 40,
+            "title": "Team",
+            "description": "KC or Chiefs"
+          },
+          "bet_type": {
+            "type": "string",
+            "enum": [
+              "moneyline",
+              "spread",
+              "over",
+              "under",
+              "draw"
+            ],
+            "default": "moneyline",
+            "title": "Bet",
+            "x-options": {
+              "labels": {
+                "moneyline": "Moneyline",
+                "spread": "Spread",
+                "over": "Over",
+                "under": "Under",
+                "draw": "Draw (soccer)"
+              }
+            }
+          },
+          "line": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": null,
+            "title": "Line",
+            "description": "-3.5 for a spread, 47.5 for a total. Leave empty for a moneyline"
+          },
+          "odds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null,
+            "title": "Odds",
+            "description": "American odds, such as -110 or 150. For a parlay, the total odds on its first row"
+          },
+          "stake": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": null,
+            "minimum": 0,
+            "title": "Stake $",
+            "description": "For a parlay, on its first row only"
+          },
+          "parlay": {
+            "type": "string",
+            "default": "",
+            "maxLength": 20,
+            "title": "Parlay",
+            "description": "Same name = one parlay"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "won",
+              "lost",
+              "push"
+            ],
+            "default": "auto",
+            "title": "Result",
+            "x-options": {
+              "labels": {
+                "auto": "Automatic",
+                "won": "Won",
+                "lost": "Lost",
+                "push": "Push / void"
+              }
+            },
+            "description": "Set it yourself if the score can't decide it"
+          },
+          "payout": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": null,
+            "minimum": 0,
+            "title": "Actual payout $",
+            "description": "Total paid back to you, stake included. Fill in for a cash-out, a boost, or a parlay with a pushed leg. It settles the bet. Leave empty otherwise"
+          },
+          "bonus_bet": {
+            "type": "boolean",
+            "default": false,
+            "title": "Bonus bet",
+            "description": "Placed with a bonus bet: a loss costs nothing, and the stake is not paid back"
+          },
+          "game_number": {
+            "type": "integer",
+            "default": 1,
+            "minimum": 1,
+            "maximum": 2,
+            "title": "Doubleheader game",
+            "description": "2 for the second game of a doubleheader"
+          }
+        }
+      }
+    },
+    "hide_amounts": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide Dollar Amounts",
+      "description": "Show the bets without any money, for a panel other people can see"
+    },
+    "show_summary": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show Summary",
+      "description": "After the bets, show open bets, amount at risk, and profit or loss over every row in the table"
+    },
+    "settled_days": {
+      "type": "integer",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 30,
+      "title": "Keep Settled Bets For",
+      "description": "Days after its game that a finished bet still gets its own screen. It stays in the profit and loss either way"
+    },
+    "seconds_per_bet": {
+      "type": "integer",
+      "default": 6,
+      "minimum": 2,
+      "maximum": 60,
+      "title": "Seconds per Bet",
+      "description": "How long each bet is shown. A parlay stays longer, so every leg can be read"
+    },
+    "max_duration": {
+      "type": "integer",
+      "default": 90,
+      "minimum": 10,
+      "maximum": 600,
+      "title": "Longest Turn",
+      "description": "Most seconds to spend here before other plugins get their turn. Bets left over come first next time",
+      "x-advanced": true
+    },
+    "live_priority": {
+      "type": "boolean",
+      "default": false,
+      "title": "Live Priority",
+      "description": "Stay on the panel while a game you bet on is being played",
+      "x-advanced": true
+    },
+    "live_update_interval": {
+      "type": "integer",
+      "default": 60,
+      "minimum": 30,
+      "maximum": 600,
+      "title": "Live Update Interval",
+      "description": "Seconds between score updates while a game is on",
+      "x-advanced": true
+    },
+    "update_interval": {
+      "type": "integer",
+      "default": 1800,
+      "minimum": 300,
+      "maximum": 86400,
+      "title": "Update Interval",
+      "description": "Seconds between checks before a game starts",
+      "x-advanced": true
+    }
+  },
+  "x-propertyOrder": [
+    "enabled",
+    "bets",
+    "hide_amounts",
+    "show_summary",
+    "settled_days",
+    "seconds_per_bet",
+    "max_duration",
+    "live_priority",
+    "live_update_interval",
+    "update_interval"
+  ]
+}

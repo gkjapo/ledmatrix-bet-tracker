@@ -1,0 +1,21 @@
+{
+  "id": "bet-tracker",
+  "name": "Bet Tracker",
+  "version": "1.0.0",
+  "author": "gkjapo",
+  "description": "Your sports bets with live scores: winning, losing or settled, plus profit and loss",
+  "entry_point": "manager.py",
+  "class_name": "BetTrackerPlugin",
+  "category": "sports",
+  "tags": ["betting", "sportsbook", "parlay", "scores"],
+  "display_modes": ["bet_tracker"],
+  "display": {"design_size": {"width": 128, "height": 32}},
+  "vegas_participation": "scroll",
+  "config_schema": "config_schema.json",
+  "compatible_versions": [">=3.8.0"],
+  "versions": [
+    {"version": "1.0.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "First release."}
+  ],
+  "last_updated": "2026-12-31",
+  "icon": "fas fa-receipt"
+}
