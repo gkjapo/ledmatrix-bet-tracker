@@ -7,15 +7,18 @@ It never contacts a sportsbook.
 
 import time
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from src.adaptive_layout import LADDER_GRID
 from src.common.api_helper import APIHelper
+from src.plugin_system import base_plugin
 from src.plugin_system.base_plugin import BasePlugin
 
 from bet_tracker_grading import (
     LEAGUES, combine, find_game, judge, leg_label, profit, slim_events, win_amount,
 )
+from bet_tracker_history import PERIODS, History, in_period, tally
 
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/{}/{}/scoreboard"
 CACHE_SECONDS = 400 * 86400  # finished games do not change
@@ -23,12 +26,22 @@ RETRY_SECONDS = 60           # after a failed fetch
 SLOW_SECONDS = 6 * 3600      # a past day whose game is missing or was postponed
 MAX_FETCHES = 12             # per update, so a long table fills in over a few
 LEG_SECONDS = 3
+HISTORY_RETRY = 300          # after the history file could not be read or written
 
 GREEN, RED, AMBER = (0, 220, 70), (255, 50, 40), (255, 180, 0)
 WHITE, GREY, BLUE = (255, 255, 255), (150, 150, 150), (70, 160, 255)
 COLORS = {"won": GREEN, "winning": GREEN, "lost": RED, "losing": RED,
           "even": AMBER, "check": AMBER, "push": GREY, "upcoming": BLUE}
 ORDER = {"winning": 0, "losing": 0, "even": 0, "check": 1, "upcoming": 2}
+
+PERIOD_LABELS = {"today": "TODAY", "week": "WEEK", "month": "MONTH", "year": "YEAR",
+                 "all": "ALL TIME"}
+GROUP_LABELS = {"laliga": "LALIGA", "bundesliga": "BUND", "mixed": "MIXED",
+                "moneyline": "ML"}  # the others are their own name in capitals
+SHORT_LABELS = {"ALL TIME": "ALL", "NCAAF": "CFB", "NCAAM": "CBB", "WNBA": "WNB",
+                "LALIGA": "LIG", "SERIEA": "SEA", "BUND": "BUN", "LIGUE1": "LI1",
+                "SPREAD": "SPR", "OVER": "OVR", "UNDER": "UND", "DRAW": "DRW",
+                "PARLAY": "PAR", "MIXED": "MIX"}  # for panels 64 wide
 
 
 def number(value):
@@ -48,6 +61,33 @@ def money(amount, sign=False):
     return f"{lead}${text}"
 
 
+def short_money(amount):
+    """Whole dollars without a plus, or thousands, where there is little room."""
+    amount = round(amount)
+    if abs(amount) < 1000:
+        return money(amount)
+    return f"{'-' if amount < 0 else ''}${abs(amount) / 1000:.1f}k"
+
+
+def percent(value):
+    if value == 0:
+        return "0%"
+    return f"{value:+.0f}%" if abs(value) >= 10 else f"{value:+.1f}%"
+
+
+def history_path(plugin_id, cache_manager):
+    """The history file, or None in a preview.
+
+    The web page's layout editor and the developer tools run plugins too, on made-up
+    bets, and hand them a stand-in from the core's testing package. Those bets must
+    not end up in the real history.
+    """
+    if type(cache_manager).__module__.startswith("src.plugin_system.testing"):
+        return None
+    root = Path(base_plugin.__file__).resolve().parents[2]
+    return root / "assets" / "plugins" / plugin_id / "uploads" / "history.json"
+
+
 class BetTrackerPlugin(BasePlugin):
 
     def __init__(self, plugin_id, config, display_manager, cache_manager, plugin_manager):
@@ -55,6 +95,7 @@ class BetTrackerPlugin(BasePlugin):
         self.api = APIHelper(default_timeout=10, max_retries=2, logger=self.logger)
         self.days = {}    # (league, "YYYY-MM-DD") -> {"fetched": time, "events": [...]}
         self.failed = {}  # the same key -> when its last fetch failed
+        self.history = History(history_path(plugin_id, cache_manager), self.logger)
         self.data = None  # {"cards": [...], "live": bool}; replaced whole
         self._index = 0
         self._card_started = None
@@ -67,6 +108,15 @@ class BetTrackerPlugin(BasePlugin):
         get = self.config.get
         self.hide_amounts = bool(get("hide_amounts", False))
         self.show_summary = bool(get("show_summary", True))
+        chosen = get("summary_periods", ["all"])
+        chosen = chosen if isinstance(chosen, list) else []
+        self.periods = [name for name in PERIODS if name in chosen] or ["all"]
+        self.show_roi = bool(get("show_roi", False))
+        self.show_leagues = bool(get("show_league_breakdown", False))
+        self.show_types = bool(get("show_bet_type_breakdown", False))
+        self.start_record = [int(number(get(name)) or 0) for name in
+                             ("starting_wins", "starting_losses", "starting_pushes")]
+        self.start_profit = number(get("starting_profit")) or 0
         self.settled_days = int(get("settled_days", 1))
         self.seconds_per_bet = int(get("seconds_per_bet", 6))
         self.max_duration = int(get("max_duration", 90))
@@ -161,10 +211,16 @@ class BetTrackerPlugin(BasePlugin):
         return max(self.live_update_interval, min(self.update_interval, until))
 
     def get_update_interval(self):
-        due = self._due(time.time())
-        if not due:
-            return 3600
-        return max(5, min(3600, min(due.values()) - time.time()))
+        now = time.time()
+        waits = [3600] + [when - now for when in self._due(now).values()]
+        if self.history.pending:
+            waits.append(HISTORY_RETRY)
+        if self.periods != ["all"]:  # "today" has to end at midnight
+            zone = self._zone()
+            tomorrow = datetime.fromtimestamp(now, zone).date() + timedelta(days=1)
+            midnight = datetime.combine(tomorrow, datetime.min.time(), zone)
+            waits.append(midnight.timestamp() - now + 1)
+        return max(5, min(waits))
 
     def update(self):
         now = time.time()
@@ -202,28 +258,61 @@ class BetTrackerPlugin(BasePlugin):
     # -- turning bets into cards -------------------------------------------
 
     def _publish(self):
-        today = datetime.now(self._zone()).date()
-        cards, at_risk, total, record, open_bets = [], 0, 0, [0, 0, 0], 0
-        for legs in self.tickets:
-            card = self._card(legs)
-            made = card["profit"]
-            if card["open"]:
-                open_bets += 1
-                at_risk += 0 if card["bonus"] else card["stake"]
-            else:
-                made = made or 0  # a bet entered without a stake
-                total += made
-                record[{"won": 0, "lost": 1, "push": 2}[card["state"]]] += 1
-            days = [leg["day"] for leg in legs if leg["day"]]
-            fresh = not days or (today - date.fromisoformat(max(days))).days <= self.settled_days
-            if card["open"] or fresh:
-                cards.append(card)
-        cards.sort(key=lambda card: (ORDER.get(card["state"], 3), card["when"]))
-        if self.show_summary and self.tickets:
-            cards.append({"summary": True, "open_bets": open_bets, "at_risk": at_risk,
-                          "total": round(total, 2), "record": record, "legs": []})
-        live = any(leg["live"] for card in cards for leg in card["legs"])
-        self.data = {"cards": cards, "live": live} if cards else None
+        with self.history.lock:  # update() and a settings save may overlap
+            today = datetime.now(self._zone()).date()
+            tickets, cards, at_risk, open_bets = self.tickets, [], 0, 0
+            graded = [self._card(legs) for legs in tickets]
+            saved = self.history.sync(tickets, graded, today)
+            for legs, card, bet in zip(tickets, graded, saved):
+                result = bet["result"]
+                if result and (card["open"] or bet["frozen"]):
+                    # Its scores are missing, or some of its rows were deleted.
+                    card.update(state=result["state"], profit=result["profit"], open=False)
+                if card["open"]:
+                    open_bets += 1
+                    at_risk += 0 if card["bonus"] else card["stake"]
+                days = [leg["day"] for leg in legs if leg["day"]]
+                fresh = not days or (
+                    today - date.fromisoformat(max(days))).days <= self.settled_days
+                if card["open"] or fresh:
+                    cards.append(card)
+            cards.sort(key=lambda card: (ORDER.get(card["state"], 3), card["when"]))
+            results = self.history.results()
+            if self.show_summary and (tickets or results or any(self.start_record)
+                                      or self.start_profit):
+                cards += self._summaries(results, today, open_bets, at_risk)
+            if self.show_leagues:
+                cards += self._breakdown(results, "league")
+            if self.show_types:
+                cards += self._breakdown(results, "kind")
+            live = any(leg["live"] for card in cards for leg in card["legs"])
+            self.data = {"cards": cards, "live": live} if cards else None
+
+    def _summaries(self, results, today, open_bets, at_risk):
+        """One card per chosen period. Alone, all time looks as it did in 1.0."""
+        cards = []
+        plain = self.periods == ["all"] and not self.show_roi
+        for period in self.periods:
+            sums = tally([r for r in results if in_period(r, period, today)])
+            record, total = sums["record"], sums["profit"]
+            if period == "all":
+                record = [a + b for a, b in zip(record, self.start_record)]
+                total = round(total + self.start_profit, 2)
+            cards.append({"summary": True, "period": period, "plain": plain,
+                          "open_bets": open_bets, "at_risk": at_risk, "total": total,
+                          "record": record, "roi": sums["roi"], "legs": []})
+        return cards
+
+    def _breakdown(self, results, field):
+        """Cards listing each league or bet type, all time, the most bets first."""
+        groups = {}
+        for result in results:
+            groups.setdefault(result[field], []).append(result)
+        rows = [{"label": GROUP_LABELS.get(name, name.upper()), **tally(group)}
+                for name, group in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0]))]
+        size = max(2, min(6, self.display_manager.height // 10))
+        return [{"breakdown": field, "rows": rows[i:i + size], "size": size, "legs": []}
+                for i in range(0, len(rows), size)]
 
     @staticmethod
     def _payout(legs):
@@ -246,6 +335,8 @@ class BetTrackerPlugin(BasePlugin):
         return {"state": state, "open": state not in ("won", "lost", "push"), "note": note,
                 "legs": views, "stake": stake, "to_win": win_amount(stake, odds),
                 "odds": odds, "bonus": priced["bonus"], "profit": made,
+                "known": all(view["known"] for view in views),
+                "found": all(view["found"] for view in views),
                 "when": min(view["when"] for view in views)}
 
     def _leg_view(self, leg):
@@ -253,6 +344,8 @@ class BetTrackerPlugin(BasePlugin):
                 "score": "", "clock": "", "when": leg["day"] or "9"}
         manual = leg["result"] != "auto"
         stored = self.days.get((leg["league"], leg["day"]))
+        # known: this state is not just a missing score. found: nor a missing game.
+        view["known"] = view["found"] = manual or not leg["day"]
         if not leg["day"]:
             if not manual:
                 view.update(state="check", note="Add the date")
@@ -263,6 +356,7 @@ class BetTrackerPlugin(BasePlugin):
             return view
         event, where, reason = find_game(stored["events"], leg["league"], leg["team"],
                                          leg["game_number"])
+        view["known"], view["found"] = True, manual or event is not None
         if event is None:
             if not manual:
                 view.update(state="check", note=reason)
@@ -354,6 +448,9 @@ class BetTrackerPlugin(BasePlugin):
         draw.rectangle((0, 0, width - 1, height - 1), fill=(0, 0, 0))
         if card.get("summary"):
             self._draw_summary(card)
+            return
+        if card.get("breakdown"):
+            self._draw_breakdown(card)
             return
 
         color = COLORS[card["state"]]
@@ -456,9 +553,57 @@ class BetTrackerPlugin(BasePlugin):
         risk = "" if self.hide_amounts else money(card["at_risk"])
         if risk and box.w >= 96:
             risk += " at risk"
+        if not card["plain"]:
+            self._draw_period(card, box, record, color, risk)
+            return
         top, low = box.split_v(3, 2, gap=1)
         if self.hide_amounts:
             self._pair(top, "BETS", record, WHITE, GREEN if won > lost else GREY)
         else:
             self._pair(top, record, money(total, sign=True), WHITE, color)
         self._pair(low, f"{card['open_bets']} open", risk, BLUE, GREY)
+
+    def _draw_period(self, card, box, record, color, risk):
+        """A summary that has to say which days it covers."""
+        won, lost, _ = card["record"]
+        roi = percent(card["roi"]) if self.show_roi and card["roi"] is not None else ""
+        if roi and box.w >= 96:
+            roi += " ROI"
+        everything = card["period"] == "all"
+        label = PERIOD_LABELS[card["period"]]
+        cash = "" if self.hide_amounts else money(card["total"], sign=True)
+        if box.w < 96:
+            label = SHORT_LABELS.get(label, label)
+            if roi and cash:
+                cash = money(round(card["total"]), sign=True)
+        rows = box.split_v(4, 4, 3, gap=1) if everything else box.split_v(1, 1, gap=1)
+        self._pair(rows[0], label, record, WHITE,
+                   (GREEN if won > lost else GREY) if self.hide_amounts else WHITE)
+        self._pair(rows[1], cash, roi, color, GREY)
+        if everything:
+            self._pair(rows[2], f"{card['open_bets']} open", risk, BLUE, GREY)
+
+    def _draw_breakdown(self, card):
+        box = self.layout.bounds.inset(1)
+        wide = box.w >= 96
+        table = []
+        for row in card["rows"]:
+            won, lost, push = row["record"]
+            total, label = row["profit"], row["label"]
+            cells = [(label if wide else SHORT_LABELS.get(label, label), WHITE),
+                     (f"{won}-{lost}" + (f"-{push}" if push and wide else ""), WHITE)]
+            if not self.hide_amounts:
+                cells.append((money(round(total), sign=True) if wide else short_money(total),
+                              GREEN if total > 0 else RED if total < 0 else GREY))
+            if self.show_roi and (wide or self.hide_amounts):  # no room for both on 64
+                cells.append(("" if row["roi"] is None else percent(row["roi"]), GREY))
+            table.append(cells)
+        # Columns as wide as their longest text, so that the letters come out alike.
+        widths = [max(1, *(len(text) for text, _ in column)) for column in zip(*table)]
+        # Rows keep their height when the last card has fewer of them.
+        for region, cells in zip(box.split_v(*[1] * card["size"], gap=1), table):
+            for i, (area, (text, ink)) in enumerate(zip(
+                    region.split_h(*widths, gap=3 if wide else 2), cells)):
+                if text:
+                    self.draw_fit(text, area, color=ink, ladder=LADDER_GRID,
+                                  align="left" if i == 0 else "right")

@@ -9,7 +9,7 @@ is winning, losing or settled, and what you are up or down overall.
 
 It works with bets from any sportsbook, because it never contacts one: no login, no
 password, nothing sent to DraftKings or anyone else. Scores come from ESPN's public
-scoreboard, which needs no key. Your bets stay in LEDMatrix's own settings.
+scoreboard, which needs no key. Your bets stay on your LEDMatrix.
 
 ## Entering a bet
 
@@ -56,6 +56,60 @@ win-loss record, profit or loss, open bets and the amount at risk.
 | Postponed, Extra time | Set **Result** once your sportsbook settles it |
 | Add the payout | A leg pushed, which lowers the odds. Enter what you were paid |
 
+## Saved history
+
+A bet is saved once it settles, and still counts after you delete its row. So you can
+clear old rows whenever you like and keep your totals. A parlay is saved as one bet.
+
+- **Correcting a bet:** change its row while it is still in the table. The saved result
+  follows. To correct a bet you already deleted, type the row again exactly as it was,
+  save, and then change it.
+- **Removing a bet from the totals:** set **Result** to Automatic, clear **Game date** and
+  **Actual payout**, and save. Then delete the row.
+- **Deleting too early:** a bet deleted before the plugin has seen it settle is not saved.
+  Neither is one that settles and is deleted while the plugin is turned off.
+- **Clearing a parlay:** deleting some rows of a settled parlay leaves its result as it was.
+  To correct a parlay, change its rows instead.
+
+Rows have no number of their own, so after each save the plugin works out which rows were
+edited and which are new. A row is the same bet if its game is the same, or if only one of
+league, date, team and doubleheader game changed and the bet, line, odds and stake did not.
+Otherwise the old bet is kept and the row counts as a new one. This can go wrong in two ways:
+
+- **You changed the game and the bet in one save**, or **moved a settled bet to today or
+  later.** Both the old and the new bet count. To fix it, type the old row again exactly as
+  it was, then remove it as above. To avoid it, change one thing per save.
+- **You deleted a settled bet and added another on the same game in one save.** The new row
+  may be taken for a correction of the old one. Delete first, save, and then add.
+
+A result that was replaced by an edit stays in the file under `replaced`, not counted.
+
+**The file** is `assets/plugins/bet-tracker/uploads/history.json` in the LEDMatrix folder.
+LEDMatrix includes it in its backups, and updating or uninstalling the plugin leaves it
+alone. Anyone who can open your LEDMatrix web page can also read it, as they can the bets
+in your settings, unless you set a password under **General > Security**.
+
+**To start over**, delete that file. Settled bets that are still in the table are saved
+again, so clear those rows first if you don't want them.
+
+If the file is ever damaged, it is kept next to the new one with `unreadable` in its name.
+
+## Totals
+
+- **Periods:** a bet belongs to the date of its game, or of a parlay's last leg, not to the
+  day it was graded. A bet without a date counts in all time only. "Today" follows the
+  LEDMatrix time zone, and weeks start on Monday.
+- **Starting totals** count in all time only. They have no league or bet type, so the
+  breakdowns leave them out.
+- **Return on investment** is profit divided by the amount risked on settled bets. A push
+  counts as risked. A bonus bet's stake does not, but what it wins is profit. Starting
+  profit is left out, because the amount risked for it isn't known.
+- **Hidden amounts:** `hide_amounts` hides every dollar figure. Return on investment is a
+  percentage and still shows if you turn it on.
+- **Breakdowns** cover all time. A parlay across leagues is listed as `MIXED`. On panels 64
+  wide, names are shortened, pushes are left out, and return on investment appears only
+  when amounts are hidden.
+
 ## Settings
 
 | Setting | Default | What it does |
@@ -63,7 +117,13 @@ win-loss record, profit or loss, open bets and the amount at risk.
 | `enabled` | off | Show this plugin in the rotation |
 | `bets` | empty | The table above, up to 200 rows |
 | `hide_amounts` | off | Leave all dollar amounts off the panel |
-| `show_summary` | on | Show the summary screen |
+| `show_summary` | on | Show the summary screens |
+| `summary_periods` | all time | A summary for today, this week, this month, this year or all time |
+| `show_roi` | off | Add return on investment to the summaries and breakdowns |
+| `show_league_breakdown` | off | Record and profit for each league |
+| `show_bet_type_breakdown` | off | Record and profit for each bet type |
+| `starting_wins`, `starting_losses`, `starting_pushes` | 0 | Your record from before you used the plugin |
+| `starting_profit` | 0 | Your profit from before; negative for a loss |
 | `settled_days` | 1 | Days a finished bet keeps its own screen |
 | `seconds_per_bet` | 6 | Time per bet. A parlay gets at least 3 seconds per leg |
 | `max_duration` | 90 | Longest turn, in seconds |
@@ -78,7 +138,6 @@ win-loss record, profit or loss, open bets and the amount at risk.
 - Your sportsbook has the final say. A shortened baseball game, for example, may be
   graded differently there.
 - College football covers FBS games.
-- Profit and loss adds up the rows in the table, so deleting a row removes it.
 
 ## Install
 
@@ -91,5 +150,5 @@ For each update, raise `version` in `manifest.json` and add a matching entry at 
 ## Test
 
 ```bash
-PYTHONPATH=/path/to/LEDMatrix python -m pytest test_bet_tracker.py
+PYTHONPATH=/path/to/LEDMatrix python -m pytest -q
 ```

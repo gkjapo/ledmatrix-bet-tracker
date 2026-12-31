@@ -198,7 +198,86 @@
       "type": "boolean",
       "default": true,
       "title": "Show Summary",
-      "description": "After the bets, show open bets, amount at risk, and profit or loss over every row in the table"
+      "description": "After the bets, show your record, profit or loss, open bets and the amount at risk. Settled bets still count after you delete their rows"
+    },
+    "summary_periods": {
+      "type": "array",
+      "default": [
+        "all"
+      ],
+      "uniqueItems": true,
+      "title": "Summary Periods",
+      "x-widget": "checkbox-group",
+      "items": {
+        "type": "string",
+        "enum": [
+          "today",
+          "week",
+          "month",
+          "year",
+          "all"
+        ]
+      },
+      "x-options": {
+        "labels": {
+          "today": "Today",
+          "week": "This week",
+          "month": "This month",
+          "year": "This year",
+          "all": "All time"
+        }
+      },
+      "description": "One summary screen for each. Weeks start on Monday. With none ticked, all time is shown"
+    },
+    "show_roi": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show Return on Investment",
+      "description": "Profit as a percentage of the amount risked on settled bets. It still shows when dollar amounts are hidden"
+    },
+    "show_league_breakdown": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show Results by League",
+      "description": "All-time record and profit for each league. Starting totals are not included"
+    },
+    "show_bet_type_breakdown": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show Results by Bet Type",
+      "description": "All-time record and profit for moneylines, spreads, overs, unders, draws and parlays. Starting totals are not included"
+    },
+    "starting_wins": {
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 100000,
+      "title": "Starting Wins",
+      "description": "Wins from before you used this plugin. Counted in all time only"
+    },
+    "starting_losses": {
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 100000,
+      "title": "Starting Losses",
+      "description": "Losses from before you used this plugin. Counted in all time only"
+    },
+    "starting_pushes": {
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 100000,
+      "title": "Starting Pushes",
+      "description": "Pushes from before you used this plugin. Counted in all time only"
+    },
+    "starting_profit": {
+      "type": "number",
+      "default": 0,
+      "minimum": -100000000,
+      "maximum": 100000000,
+      "title": "Starting Profit $",
+      "description": "Profit from before you used this plugin; negative for a loss. Counted in all time only, and not in return on investment"
     },
     "settled_days": {
       "type": "integer",
@@ -206,7 +285,7 @@
       "minimum": 0,
       "maximum": 30,
       "title": "Keep Settled Bets For",
-      "description": "Days after its game that a finished bet still gets its own screen. It stays in the profit and loss either way"
+      "description": "Days after its game that a finished bet still gets its own screen. It stays in the totals either way"
     },
     "seconds_per_bet": {
       "type": "integer",
@@ -256,6 +335,14 @@
     "bets",
     "hide_amounts",
     "show_summary",
+    "summary_periods",
+    "show_roi",
+    "show_league_breakdown",
+    "show_bet_type_breakdown",
+    "starting_wins",
+    "starting_losses",
+    "starting_pushes",
+    "starting_profit",
     "settled_days",
     "seconds_per_bet",
     "max_duration",
