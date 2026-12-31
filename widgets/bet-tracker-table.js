@@ -1,6 +1,6 @@
 /*
  * Improves the Bets table on the settings page: new bets go to the top, and settled bets
- * are locked until you unlock them.
+ * are locked until you unlock them, and Period offers only what the league plays.
  *
  * LEDMatrix draws the table itself. This only moves rows and marks them read-only, so
  * without it the table still works and saves. Nothing is ever disabled: a disabled field
@@ -24,7 +24,7 @@
     // The same row in the form and in the history file must give the same text.
     const keyOf = (bet) => JSON.stringify([
         bet.league || 'nfl', bet.day || '', String(bet.team || '').trim().toLowerCase(),
-        bet.game_number || 1, bet.bet_type || 'moneyline', number(bet.line), number(bet.odds),
+        bet.game_number || 1, bet.period || 'game', bet.bet_type || 'moneyline', number(bet.line), number(bet.odds),
         number(bet.stake), number(bet.payout), Boolean(bet.bonus), bet.result || 'auto'
     ]);
 
@@ -35,7 +35,7 @@
         });
         return {
             league: values.league, day: values.game_date, team: values.team,
-            game_number: number(values.game_number), bet_type: values.bet_type,
+            game_number: number(values.game_number), period: values.period, bet_type: values.bet_type,
             line: values.line, odds: values.odds, stake: values.stake, payout: values.payout,
             bonus: /^(true|1)$/i.test(values.bonus_bet || ''), result: values.result
         };
@@ -98,6 +98,20 @@
             .insertAdjacentElement('afterend', button);
     }
 
+    // -- periods the league plays -------------------------------------------------
+
+    function offerPeriods(row, periods) {
+        const league = row.querySelector('select[name$=".league"]');
+        const period = row.querySelector('select[name$=".period"]');
+        const played = league && periods[league.value];
+        if (!period || !played) return;
+        Array.from(period.options).forEach((option) => {
+            // Never disable the chosen one: it would not be sent on save.
+            const show = option.value === 'game' || option.selected || played.includes(option.value);
+            option.hidden = option.disabled = !show;
+        });
+    }
+
     // -- new rows on top ----------------------------------------------------------
 
     const rowsOf = (body) => Array.from(body.querySelectorAll('.array-table-row'));
@@ -116,11 +130,14 @@
         });
     }
 
-    function watch(body) {
+    function watch(body, periods) {
         const known = new WeakSet(rowsOf(body));
         new MutationObserver((changes) => {
             const fresh = rowsOf(body).filter((row) => !known.has(row));
-            fresh.forEach((row) => known.add(row));
+            fresh.forEach((row) => {
+                known.add(row);
+                offerPeriods(row, periods);
+            });
             const removed = changes.some((change) => change.removedNodes.length);
             // One row added at the end is the Add button. Anything else, such as a table
             // that was filled again, keeps its order.
@@ -157,7 +174,14 @@
                 add.style.marginBottom = '0.75rem';
                 table.prepend(add);
             }
-            watch(body);
+            const periods = (config['x-widget-config'] || {}).periods || {};
+            rowsOf(body).forEach((row) => offerPeriods(row, periods));
+            body.addEventListener('change', (event) => {
+                if (event.target.matches('select')) {
+                    offerPeriods(event.target.closest('tr'), periods);
+                }
+            });
+            watch(body, periods);
             settledRows(table.dataset.pluginId || 'bet-tracker').then((settled) => {
                 rowsOf(body).forEach((row) => {
                     if (settled.has(keyOf(readRow(row)))) lock(row);

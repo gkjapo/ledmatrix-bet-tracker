@@ -26,7 +26,7 @@ SCHEMA_VERSION = 1
 MAX_REPLACED = 200  # results that an edit replaced; kept in the file, never counted
 
 GAME = ("league", "day", "team", "game_number")
-PICK = GAME + ("bet_type", "line")
+PICK = GAME + ("period", "bet_type", "line")
 FIELDS = PICK + ("odds", "stake", "payout", "bonus", "result")
 PERIODS = ("today", "week", "month", "year", "all")
 
@@ -34,7 +34,9 @@ PERIODS = ("today", "week", "month", "year", "all")
 # -- which old bet is this row? --------------------------------------------
 
 def _part(leg, fields):
-    return tuple(leg[f].casefold() if f == "team" else leg[f] for f in fields)
+    # Bets saved before 1.5 have no period: they were all on the whole game.
+    return tuple(leg[f].casefold() if f == "team" else
+                 leg.get(f, "game") if f == "period" else leg[f] for f in fields)
 
 
 def _key(legs):
@@ -56,7 +58,13 @@ def is_edit(old, new, settled, today):
     if len(old) != len(new):
         return False
     if Counter(_part(leg, GAME) for leg in old) == Counter(_part(leg, GAME) for leg in new):
-        return True  # the same game, or games
+        # The same game, or games. But a settled first half whose row now has another
+        # half and other terms is more likely a new bet on that game.
+        def differ(*fields):
+            return (Counter(_part(leg, GAME + fields) for leg in old)
+                    != Counter(_part(leg, GAME + fields) for leg in new))
+        return not (settled and differ("period")
+                    and (differ("bet_type", "line") or _terms(old) != _terms(new)))
     gone = list((_picks(old) - _picks(new)).elements())
     came = list((_picks(new) - _picks(old)).elements())
     if len(gone) != 1 or _terms(old) != _terms(new):

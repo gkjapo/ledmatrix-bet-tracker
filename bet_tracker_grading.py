@@ -40,6 +40,23 @@ ALIASES = {
             "UTA": "UTAH", "MON": "MTL"},
 }
 
+# The parts of a game a bet can cover: (first period, last period), as ESPN counts them.
+# None as the last one means to the end, overtime included, as sportsbooks do for
+# second halves. Quarters and hockey periods never include overtime.
+_HALVES = {"1h": (1, 2), "2h": (3, None)}
+_QUARTERS = {"1q": (1, 1), "2q": (2, 2), "3q": (3, 3), "4q": (4, 4)}
+PARTS = {
+    "football": {**_HALVES, **_QUARTERS},
+    "basketball": {**_HALVES, **_QUARTERS},
+    "ncaam": {"1h": (1, 1), "2h": (2, None)},  # plays halves, not quarters
+    "hockey": {"p1": (1, 1), "p2": (2, 2), "p3": (3, 3)},
+    "baseball": {"i1": (1, 1), "f3": (1, 3), "f5": (1, 5), "f7": (1, 7)},
+    "soccer": {"1h": (1, 1), "2h": (2, 2)},
+}
+PART_LABELS = {"i1": "1INN"}  # the others are their own name in capitals
+TOTALS = ("over", "under", "team_over", "team_under")
+NO_SCORE = "No period score"
+
 OPEN_STATES = ("upcoming", "winning", "losing", "even", "check")
 
 
@@ -64,19 +81,44 @@ def slim_events(payload):
                               ("displayName", "shortDisplayName", "location", "name", "nickname")
                               if team.get(k)],
                     "score": _score(side.get("score")),
+                    "periods": _periods(side, game, _score(status.get("period"))),
                     "id": str(team.get("id") or ""), "logo": str(team.get("logo") or ""),
                 }
             events.append({
                 "id": str(event.get("id")), "start": str(event.get("date") or ""),
                 "time_known": game.get("timeValid", True) is not False,
                 "state": kind.get("state"), "completed": bool(kind.get("completed")),
-                "status": str(kind.get("name") or ""),
+                "status": str(kind.get("name") or ""), "period": _score(status.get("period")),
                 "detail": str(kind.get("shortDetail") or kind.get("description") or ""),
                 "home": teams["home"], "away": teams["away"],
             })
         except (KeyError, IndexError, TypeError):
             continue  # one odd game must not lose the rest of the day
     return events
+
+
+def _periods(side, game, now):
+    """Points in each period, in order, or [] if ESPN doesn't say or they don't add up."""
+    if side.get("linescores"):
+        lines = side["linescores"]
+        points = [_score(line.get("value")) for line in lines]
+        if [line.get("period", i) for i, line in enumerate(lines, 1)] != [
+                *range(1, len(lines) + 1)]:
+            return []
+    elif isinstance(game.get("details"), list):
+        # Soccer has no scores by half, but every goal with its time. ESPN gives added
+        # time as the minute it follows: 45'+3' is 2700 seconds.
+        points = [0, 0, 0]
+        for play in game["details"]:
+            if (play.get("scoringPlay") and not play.get("shootout")
+                    and str(play["team"]["id"]) == str(side["team"].get("id"))):
+                seconds = play["clock"]["value"]
+                points[0 if seconds <= 2700 else 1 if seconds <= 5400 else 2] += 1
+    elif _score(side.get("score")) == 0:
+        return [0] * now  # nothing scored yet, so nothing in any period
+    else:
+        return []
+    return points if sum(points) == _score(side.get("score")) else []
 
 
 def _score(value):
@@ -128,46 +170,96 @@ def find_game(events, league, team, game_number=1):
 
 # -- judging one leg -------------------------------------------------------
 
+def parts_of(league):
+    return PARTS.get(league) or PARTS[LEAGUES[league][0]]
+
+
+def part_points(leg, event):
+    """(away, home) points in the part of the game this leg covers. None if unknown."""
+    part = leg.get("period", "game")
+    if part == "game":
+        return event["away"]["score"], event["home"]["score"]
+    span = parts_of(leg["league"]).get(part)
+    if span is None:
+        return None
+    first, last = span
+    sides = [event[where].get("periods") or [] for where in ("away", "home")]
+    # A game cut short, or a period ESPN left out, must not count as no points.
+    needed = min(event.get("period", 0), last or first)
+    if event["completed"]:
+        needed = last or first
+    if min(map(len, sides)) < needed:
+        return None
+    return tuple(sum(points[first - 1:last]) for points in sides)
+
+
+def _progress(leg, event):
+    """Whether the part this leg covers is "pre", "in" or "post"."""
+    part = leg.get("period", "game")
+    if part == "game" or event["state"] != "in":
+        return event["state"]
+    first, last = parts_of(leg["league"])[part]
+    now = event.get("period", 0)
+    if now < first:
+        return "pre"
+    if last and (now > last or now == last and event["status"] in (
+            "STATUS_HALFTIME", "STATUS_END_PERIOD")):
+        return "post"
+    return "in"
+
+
 def leg_label(leg, abbr=None):
     team = (abbr or leg["team"] or "?").strip()
+    part = leg.get("period", "game")
+    if part != "game":
+        team += f" {PART_LABELS.get(part, part.upper())}"
     kind, line = leg["bet_type"], leg["line"]
     if kind == "spread":
         return f"{team} {'PK' if line == 0 else '?' if line is None else f'{line:+g}'}"
-    if kind in ("over", "under"):
-        return f"{team} {kind[0].upper()}{'?' if line is None else f'{line:g}'}"
+    if kind in TOTALS:
+        side = "TT " if kind.startswith("team_") else ""
+        letter = kind.removeprefix("team_")[0].upper()
+        return f"{team} {side}{letter}{'?' if line is None else f'{line:g}'}"
     return f"{team} {'DRAW' if kind == 'draw' else 'ML'}"
 
 
 def judge(leg, event, where):
     """(state, short note) for a leg whose game was found."""
     kind, line = leg["bet_type"], leg["line"]
-    if kind in ("spread", "over", "under") and line is None:
+    if (kind == "spread" or kind in TOTALS) and line is None:
         return "check", "Add the line"
     soccer = LEAGUES[leg["league"]][0] == "soccer"
     if kind == "draw" and not soccer:
         return "check", "Draw: soccer only"
+    part = leg.get("period", "game")
+    if part != "game" and part not in parts_of(leg["league"]):
+        return "check", "Wrong period"
 
     if event["status"] in ("STATUS_POSTPONED", "STATUS_CANCELED"):
         # Books differ on what happens next, so leave it to the person.
         return "check", event["detail"] or "Not played"
-    if event["state"] == "pre":
-        return "upcoming", ""
-    over = event["state"] == "post"
-    if over and not event["completed"]:
+    if event["state"] == "post" and not event["completed"]:
         # Abandoned or forfeited.
         return "check", event["detail"] or "Not played"
-    if soccer and event["status"] in ("STATUS_FINAL_AET", "STATUS_FINAL_PEN"):
+    progress = _progress(leg, event)
+    if progress == "pre":
+        return "upcoming", ""
+    over = progress == "post"
+    if soccer and part == "game" and event["status"] in ("STATUS_FINAL_AET", "STATUS_FINAL_PEN"):
         # These bets settle on 90 minutes; the score here includes extra time.
         return "check", "Extra time"
 
-    us, them = event[where]["score"], event["home" if where == "away" else "away"]["score"]
-    if kind in ("over", "under"):
-        gap = us + them - line
-        if kind == "under":
+    points = part_points(leg, event)
+    if points is None:
+        return "check", NO_SCORE
+    us, them = points if where == "away" else points[::-1]
+    if kind in TOTALS:
+        gap = us + (0 if kind.startswith("team_") else them) - line
+        if kind.endswith("under"):
             gap = -gap
         if over:
             return _settle(gap), ""
-        if kind == "over":
+        if kind.endswith("over"):
             return ("winning", "Over") if gap > 0 else ("even", f"Need {_need(-gap)}")
         return ("losing", "Over") if gap < 0 else ("winning", f"{gap:g} left")
     if kind == "draw":

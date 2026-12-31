@@ -20,6 +20,7 @@
         "league",
         "game_date",
         "team",
+        "period",
         "bet_type",
         "line",
         "odds",
@@ -85,6 +86,46 @@
             "title": "Team",
             "description": "KC or Chiefs"
           },
+          "period": {
+            "type": "string",
+            "enum": [
+              "game",
+              "1h",
+              "2h",
+              "1q",
+              "2q",
+              "3q",
+              "4q",
+              "p1",
+              "p2",
+              "p3",
+              "i1",
+              "f3",
+              "f5",
+              "f7"
+            ],
+            "default": "game",
+            "title": "Period",
+            "x-options": {
+              "labels": {
+                "game": "Full game",
+                "1h": "1st half",
+                "2h": "2nd half",
+                "1q": "1st quarter",
+                "2q": "2nd quarter",
+                "3q": "3rd quarter",
+                "4q": "4th quarter",
+                "p1": "1st period",
+                "p2": "2nd period",
+                "p3": "3rd period",
+                "i1": "1st inning",
+                "f3": "First 3 innings",
+                "f5": "First 5 innings",
+                "f7": "First 7 innings"
+              }
+            },
+            "description": "The part of the game the bet is on"
+          },
           "bet_type": {
             "type": "string",
             "enum": [
@@ -92,6 +133,8 @@
               "spread",
               "over",
               "under",
+              "team_over",
+              "team_under",
               "draw"
             ],
             "default": "moneyline",
@@ -102,6 +145,8 @@
                 "spread": "Spread",
                 "over": "Over",
                 "under": "Under",
+                "team_over": "Team total over",
+                "team_under": "Team total under",
                 "draw": "Draw (soccer)"
               }
             }
@@ -113,7 +158,7 @@
             ],
             "default": null,
             "title": "Line",
-            "description": "-3.5 for a spread, 47.5 for a total. Leave empty for a moneyline"
+            "description": "-3.5 for a spread, 47.5 for a total, 24.5 for a team total. Leave empty for a moneyline"
           },
           "odds": {
             "type": [
@@ -193,7 +238,86 @@
       "default": "",
       "title": "Using the Bets Table",
       "x-widget": "bet-tracker-table",
-      "description": "If a box appears here, leave it empty"
+      "description": "If a box appears here, leave it empty",
+      "x-widget-config": {
+        "periods": {
+          "nfl": [
+            "1h",
+            "2h",
+            "1q",
+            "2q",
+            "3q",
+            "4q"
+          ],
+          "ncaaf": [
+            "1h",
+            "2h",
+            "1q",
+            "2q",
+            "3q",
+            "4q"
+          ],
+          "nba": [
+            "1h",
+            "2h",
+            "1q",
+            "2q",
+            "3q",
+            "4q"
+          ],
+          "ncaam": [
+            "1h",
+            "2h"
+          ],
+          "wnba": [
+            "1h",
+            "2h",
+            "1q",
+            "2q",
+            "3q",
+            "4q"
+          ],
+          "mlb": [
+            "i1",
+            "f3",
+            "f5",
+            "f7"
+          ],
+          "nhl": [
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "epl": [
+            "1h",
+            "2h"
+          ],
+          "laliga": [
+            "1h",
+            "2h"
+          ],
+          "seriea": [
+            "1h",
+            "2h"
+          ],
+          "bundesliga": [
+            "1h",
+            "2h"
+          ],
+          "ligue1": [
+            "1h",
+            "2h"
+          ],
+          "mls": [
+            "1h",
+            "2h"
+          ],
+          "ucl": [
+            "1h",
+            "2h"
+          ]
+        }
+      }
     },
     "hide_amounts": {
       "type": "boolean",

@@ -16,7 +16,8 @@ from src.plugin_system import base_plugin
 from src.plugin_system.base_plugin import BasePlugin
 
 from bet_tracker_grading import (
-    LEAGUES, combine, find_game, judge, leg_label, profit, slim_events, win_amount,
+    LEAGUES, NO_SCORE, OPEN_STATES, combine, find_game, judge, leg_label, part_points,
+    profit, slim_events, win_amount,
 )
 from bet_tracker_history import PERIODS, History, in_period, tally
 from bet_tracker_logos import Logos, team_key
@@ -38,7 +39,7 @@ ORDER = {"winning": 0, "losing": 0, "even": 0, "check": 1, "upcoming": 2}
 PERIOD_LABELS = {"today": "TODAY", "week": "WEEK", "month": "MONTH", "year": "YEAR",
                  "all": "ALL TIME"}
 GROUP_LABELS = {"laliga": "LALIGA", "bundesliga": "BUND", "mixed": "MIXED",
-                "moneyline": "ML"}  # the others are their own name in capitals
+                "moneyline": "ML", "team_over": "TT O", "team_under": "TT U"}  # the others are their own name in capitals
 SHORT_LABELS = {"ALL TIME": "ALL", "NCAAF": "CFB", "NCAAM": "CBB", "WNBA": "WNB",
                 "LALIGA": "LIG", "SERIEA": "SEA", "BUND": "BUN", "LIGUE1": "LI1",
                 "SPREAD": "SPR", "OVER": "OVR", "UNDER": "UND", "DRAW": "DRW",
@@ -175,6 +176,7 @@ class BetTrackerPlugin(BasePlugin):
             except ValueError:
                 day = ""
             leg = {"league": league, "day": day, "team": str(row["team"]).strip(),
+                   "period": row.get("period") or "game",
                    "bet_type": row.get("bet_type") or "moneyline",
                    "line": number(row.get("line")), "odds": number(row.get("odds")),
                    "stake": number(row.get("stake")), "payout": number(row.get("payout")),
@@ -233,6 +235,8 @@ class BetTrackerPlugin(BasePlugin):
     def _wait(self, leg, stored, now, today):
         """Seconds a stored day stays good for this leg; None once the game is final."""
         event, _, _ = find_game(stored["events"], leg["league"], leg["team"], leg["game_number"])
+        if event and leg["period"] != "game" and "periods" not in event["home"]:
+            return 0  # stored by a version before 1.5, which left these out
         if event and event["state"] == "post" and event["completed"]:
             return None
         if event is None or event["state"] == "post":
@@ -421,13 +425,20 @@ class BetTrackerPlugin(BasePlugin):
             view["score"] = f"{away['abbr']} @ {home['abbr']}"
             view["clock"] = self._kickoff(event, leg["day"])
         else:
-            view["score"] = f"{away['abbr']} {away['score']} {home['abbr']} {home['score']}"
-            view["points"] = f"{away['score']}-{home['score']}"
+            state, _ = judge(leg, event, where)
+            points = part_points(leg, event)
+            if points is None or state == "upcoming":  # its period hasn't started
+                points = away["score"], home["score"]
+            view["score"] = f"{away['abbr']} {points[0]} {home['abbr']} {points[1]}"
+            view["points"] = f"{points[0]}-{points[1]}"
             # "4:12 - 3rd" reads faster as "3rd 4:12"
             view["clock"] = " ".join(reversed(event["detail"].split(" - ", 1)))
         if not manual:
             view["state"], view["note"] = judge(leg, event, where)
-            view["live"] = event["state"] == "in" and view["state"] != "check"
+            view["live"] = (event["state"] == "in" and view["state"] in OPEN_STATES
+                            and view["state"] != "check")
+            if view["note"] == NO_SCORE:  # a missing score, as when there is no answer
+                view["known"] = view["found"] = False
         return view
 
     @staticmethod
@@ -538,6 +549,8 @@ class BetTrackerPlugin(BasePlugin):
         note = card["note"] if card["state"] == "check" else leg["note"] if not settled else ""
         cash = self._cash(card, width >= 96)
         narrow = width < 96
+        if parlay and not self._fits(box, middle, *([note] if note and not (tall or narrow) else [])):
+            middle = leg["label"]  # its line matters more than the clock
 
         if tall:
             top, mid, low, last = box.split_v(4, 3, 3, 3, gap=1)
@@ -546,7 +559,9 @@ class BetTrackerPlugin(BasePlugin):
             if parlay and not note:
                 self._leg_blocks(low, legs)
             else:
-                self._pair(low, status if note != status else "", note, color, color)
+                if note == status or note and not self._fits(low, status, note):
+                    status = ""
+                self._pair(low, status, note, color, color)
             self._pair(last, cash or (status if parlay else ""), "", GREY, GREY)
             return
         top, mid, low = box.split_v(4, 3, 3, gap=1)
@@ -704,6 +719,10 @@ class BetTrackerPlugin(BasePlugin):
 
     def _pair(self, region, left, right, left_color, right_color):
         """Text at both ends of a row, sharing its width by their lengths."""
+        for long, short in ((" TT ", " TT"), (" TT", " T")):
+            # Shorter, because a line that is cut off reads as another line.
+            if not self._fits(region, *filter(None, (left, right))):
+                left = left.replace(long, short)
         if left and right:
             a, b = region.split_h(len(left), len(right), gap=3)
             self.draw_fit(left, a, color=left_color, ladder=LADDER_GRID, align="left")

@@ -21,12 +21,31 @@ New rows go to the top.
 | League | NFL, college football, NBA, men's college basketball, WNBA, MLB, NHL, or a soccer league |
 | Game date | The day of the game, US Eastern time |
 | Team | `KC`, `Chiefs` or `Kansas City`. For an over or under, either team |
-| Bet | Moneyline, spread, over, under, or draw (soccer) |
-| Line | `-3.5` for a spread, `47.5` for a total. Empty for a moneyline |
+| Period | Full game, or the half, quarter, hockey period or first innings the bet is on |
+| Bet | Moneyline, spread, over, under, team total over or under, or draw (soccer) |
+| Line | `-3.5` for a spread, `47.5` for a total, `24.5` for a team total. Empty for a moneyline |
 | Odds | American odds: `-110`, `150` |
 | Stake $ | What you bet |
 | Parlay | Empty for a single bet |
 | Result | Leave on Automatic unless the score can't decide it |
+
+**Halves, quarters and other periods:** choose the part of the game under **Period**. Any kind
+of bet can be on a period, and the list shows only what the league plays:
+
+| Sport | Periods |
+|---|---|
+| Football, NBA, WNBA | Halves and quarters |
+| Men's college basketball, soccer | Halves |
+| Hockey | 1st, 2nd and 3rd period |
+| Baseball | 1st inning, and first 3, 5 or 7 innings |
+
+The bet settles when its period ends, without waiting for the end of the game; baseball
+settles when the next inning starts. Overtime counts in the 2nd half in football and
+basketball, but not in the 4th quarter or in a hockey period. A tied period is a push on a
+moneyline, except in soccer. If your sportsbook does it differently, set **Result** yourself.
+
+**Team totals:** choose **Team total over** or **Team total under**, and enter the team whose
+points count. For other totals, either team will do.
 
 **Parlays:** one row per leg, all with the same name under **Parlay** (such as `A`).
 Put the stake and the *total* odds on one of the rows, and leave them empty on the others.
@@ -49,6 +68,10 @@ The slider button at the end of a row holds three more boxes: **Actual payout**
 A parlay shows one block per leg and steps through them. The last screen shows your
 win-loss record, profit or loss, open bets and the amount at risk.
 
+`KC 1H O24.5` is over 24.5 points in the first half of the Chiefs' game. `TT` is a team total,
+so `KC TT O24.5` counts only the Chiefs' points. A bet on a period shows the score of that
+period once it has started.
+
 Both teams' logos are shown with each bet: away on the left and home on the right, or above
 the bet on panels at least 48 tall. The score between them is in the same order. To make
 room, `$20>$18.18` stands for $20 to win $18.18. A bet is shown as text only when its game
@@ -60,6 +83,8 @@ have text only.
 | Game not found | Check the date, league and team |
 | Which team? | More than one team matches. Use the short name, such as `NYG` |
 | Add the line / Check the odds / Add the date | Fill in that box |
+| Wrong period | The league doesn't play that period. Choose another |
+| No period score | ESPN has no usable score for the period. If it stays, set **Result** |
 | Postponed, Extra time | Set **Result** once your sportsbook settles it |
 | Add the payout | A leg pushed, which lowers the odds. Enter what you were paid |
 
@@ -74,6 +99,8 @@ clear old rows whenever you like and keep your totals. A parlay is saved as one 
 - **Correcting a bet:** press the lock button on its row, change it and save. The saved
   result follows. To correct a bet you already deleted, type the row again exactly as it was,
   save, and then change it.
+  If you change the period of a settled bet along with its bet, line, odds or stake, it is
+  taken as a new bet and the old result stays.
 - **Removing a bet from the totals:** unlock it, set **Result** to Automatic, clear **Game date** and
   **Actual payout**, and save. Then delete the row.
 - **Deleting too early:** a bet deleted before the plugin has seen it settle is not saved.
@@ -170,8 +197,8 @@ plugin doesn't include any logo files; the picture at the top only shows how the
 
 ## Limits
 
-- No player props, futures, teasers with special rules, or first-half and period bets.
-  You can still enter one with a stake and set **Result** yourself.
+- No player props, futures, teasers with special rules, or props the score doesn't decide,
+  such as the first team to score. You can still enter one with a stake and set **Result** yourself.
 - Your sportsbook has the final say. A shortened baseball game, for example, may be
   graded differently there.
 - College football covers FBS games.
