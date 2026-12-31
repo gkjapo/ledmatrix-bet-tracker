@@ -27,7 +27,7 @@
         "parlay",
         "result"
       ],
-      "description": "One row per bet. For a parlay, add one row per leg and give them all the same Parlay name; put the stake and total odds on the first row. The slider button on a row holds payout, bonus bet and doubleheader",
+      "description": "One row per bet. For a parlay, add one row per leg and give them all the same Parlay name; put the stake and total odds together on one of the rows. The slider button on a row holds payout, bonus bet and doubleheader",
       "items": {
         "type": "object",
         "title": "Bet",
@@ -122,7 +122,7 @@
             ],
             "default": null,
             "title": "Odds",
-            "description": "American odds, such as -110 or 150. For a parlay, the total odds on its first row"
+            "description": "American odds, such as -110 or 150. For a parlay, the total odds, on one row only"
           },
           "stake": {
             "type": [
@@ -132,7 +132,7 @@
             "default": null,
             "minimum": 0,
             "title": "Stake $",
-            "description": "For a parlay, on its first row only"
+            "description": "For a parlay, on the same row as its odds only"
           },
           "parlay": {
             "type": "string",
@@ -187,6 +187,13 @@
           }
         }
       }
+    },
+    "bets_table": {
+      "type": "string",
+      "default": "",
+      "title": "Using the Bets Table",
+      "x-widget": "bet-tracker-table",
+      "description": "If a box appears here, leave it empty"
     },
     "hide_amounts": {
       "type": "boolean",
@@ -440,6 +447,7 @@
   "x-propertyOrder": [
     "enabled",
     "bets",
+    "bets_table",
     "hide_amounts",
     "show_logos",
     "show_summary",

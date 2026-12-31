@@ -537,3 +537,39 @@ def test_new_schema_defaults_match_the_code():
     assert plugin.show_logos == props["show_logos"]["default"]
     assert plugin.start_record + [plugin.start_profit] == [
         props[f"starting_{name}"]["default"] for name in ("wins", "losses", "pushes", "profit")]
+
+
+# -- new rows on top ------------------------------------------------------------------------
+
+def test_a_bet_added_on_top_does_not_disturb_the_others(path):
+    bets = [won(), lost(), parlay()[0], parlay()[1]]
+    plugin = start(path, bets)
+    before = totals(plugin)
+    new = bet(team="GB", game_date="2099-01-01")
+    save(plugin, [new] + bets)
+    assert totals(plugin) == before
+    assert len(plugin.history.bets) == 4
+
+
+def test_two_edits_stay_with_their_own_bets_when_one_is_added_on_top(path):
+    first, second = won(stake=10), won(stake=20)
+    plugin = start(path, [first, second])
+    saved = {bet["rows"][0]["stake"]: bet for bet in plugin.history.bets}
+    top = bet(team="GB", game_date="2099-01-01")
+    save(plugin, [top, dict(first, stake=30), dict(second, stake=40)])
+    assert saved[10]["rows"][0]["stake"] == 30
+    assert saved[20]["rows"][0]["stake"] == 40
+
+
+def test_the_settings_page_helper_is_declared():
+    import json
+    from pathlib import Path
+    root = Path(__file__).parent
+    schema = json.loads((root / "config_schema.json").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    name = schema["properties"]["bets_table"]["x-widget"]
+    assert name in [widget["name"] for widget in manifest["widgets"]]
+    script = (root / "widgets" / f"{name}.js").read_text(encoding="utf-8")
+    assert f"register('{name}'" in script
+    order = schema["x-propertyOrder"]
+    assert order.index("bets_table") == order.index("bets") + 1

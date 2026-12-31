@@ -1,7 +1,7 @@
 {
   "id": "bet-tracker",
   "name": "Bet Tracker",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "author": "gkjapo",
   "description": "Your sports bets with live scores: winning, losing or settled, plus profit and loss",
   "entry_point": "manager.py",
@@ -12,8 +12,12 @@
   "display": {"design_size": {"width": 128, "height": 32}},
   "vegas_participation": "scroll",
   "config_schema": "config_schema.json",
+  "widgets": [
+    {"name": "bet-tracker-table", "description": "Puts new bets on top of the table and locks settled ones"}
+  ],
   "compatible_versions": [">=3.8.0"],
   "versions": [
+    {"version": "1.4.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "New bets are added at the top of the table. Settled bets are locked, with a button to unlock one."},
     {"version": "1.3.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Shows both teams' logos with each bet. Turn off Show Team Logos for the text-only screens."},
     {"version": "1.2.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Enter your record and profit from before you used the plugin for each league, not only overall."},
     {"version": "1.1.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Settled bets are saved and still count after you delete their rows. Adds starting totals, time periods, return on investment, and results by league and bet type."},

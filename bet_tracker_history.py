@@ -173,7 +173,9 @@ class History:
                         bet.update(rows=legs, frozen=False)
 
         # 2. Edited rows: the most alike first, then the nearest in the table.
-        pairs = [(-_likeness(bet["rows"], legs), abs(i - j), j, i)
+        # Counted from the end, because new rows are added at the top.
+        shift = len(tickets) - len(here)
+        pairs = [(-_likeness(bet["rows"], legs), abs(i - j - shift), j, i)
                  for i, legs in enumerate(tickets) if found[i] is None
                  for j, bet in enumerate(here) if id(bet) not in used
                  and is_edit(bet["rows"], legs, bool(bet["result"]), today)]

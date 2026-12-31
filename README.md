@@ -2,7 +2,7 @@
 
 A plugin for [LEDMatrix](https://github.com/ChuckBuilds/LEDMatrix).
 
-![Every card without team logos, drawn with made-up bets](preview.png)
+![Bets with team logos on a 128x32 and a 128x64 panel, drawn with made-up bets](preview.png)
 
 Type in each bet once. The panel then follows it with live scores and shows whether it
 is winning, losing or settled, and what you are up or down overall.
@@ -13,7 +13,8 @@ scoreboard, which needs no key. Your bets stay on your LEDMatrix.
 
 ## Entering a bet
 
-Open the plugin's tab, press **Add Item** under **Bets**, fill in the row and save.
+Open the plugin's tab, press **Add Item** above the **Bets** table, fill in the row and save.
+New rows go to the top.
 
 | Column | What to enter |
 |---|---|
@@ -28,7 +29,7 @@ Open the plugin's tab, press **Add Item** under **Bets**, fill in the row and sa
 | Result | Leave on Automatic unless the score can't decide it |
 
 **Parlays:** one row per leg, all with the same name under **Parlay** (such as `A`).
-Put the stake and the *total* odds on the first row, and leave them empty on the others.
+Put the stake and the *total* odds on one of the rows, and leave them empty on the others.
 
 The slider button at the end of a row holds three more boxes: **Actual payout**
 (for a cash-out, a boost, or a parlay with a pushed leg; include your stake),
@@ -52,7 +53,7 @@ Both teams' logos are shown with each bet: away on the left and home on the righ
 the bet on panels at least 48 tall. The score between them is in the same order. To make
 room, `$20>$18.18` stands for $20 to win $18.18. A bet is shown as text only when its game
 isn't found, when a logo is missing, or on a 64x32 panel. Turn off `show_logos` to always
-have text only, as in the picture above.
+have text only.
 
 | Message | What to do |
 |---|---|
@@ -67,10 +68,13 @@ have text only, as in the picture above.
 A bet is saved once it settles, and still counts after you delete its row. So you can
 clear old rows whenever you like and keep your totals. A parlay is saved as one bet.
 
-- **Correcting a bet:** change its row while it is still in the table. The saved result
-  follows. To correct a bet you already deleted, type the row again exactly as it was,
+- **Settled bets are locked** in the table, so that they are not changed by accident. You can
+  still delete them. This is checked when the page opens: reload it to lock bets that have
+  settled since.
+- **Correcting a bet:** press the lock button on its row, change it and save. The saved
+  result follows. To correct a bet you already deleted, type the row again exactly as it was,
   save, and then change it.
-- **Removing a bet from the totals:** set **Result** to Automatic, clear **Game date** and
+- **Removing a bet from the totals:** unlock it, set **Result** to Automatic, clear **Game date** and
   **Actual payout**, and save. Then delete the row.
 - **Deleting too early:** a bet deleted before the plugin has seen it settle is not saved.
   Neither is one that settles and is deleted while the plugin is turned off.
@@ -161,7 +165,8 @@ Results by bet type leave out starting totals.
 NFL, NBA, MLB and NHL logos come with LEDMatrix. Others are downloaded once from ESPN, which
 already supplies the scores, and kept in `assets/plugins/bet-tracker/logos` in the LEDMatrix
 folder. They are kept by team number, because some teams share an abbreviation. You can
-delete that folder at any time. Logos belong to their teams, and none are part of this plugin.
+delete that folder at any time. Logos belong to their teams. This
+plugin doesn't include any logo files; the picture at the top only shows how they look.
 
 ## Limits
 
