@@ -1,7 +1,8 @@
 /*
  * Improves the Bets table on the settings page: new bets go to the top, and settled bets
  * are locked until you unlock them, Period offers only what the league plays, and a box
- * for the other team appears on overs and unders.
+ * for the other team appears on overs and unders. It also warns before a save that would
+ * undo what another program changed through the API since the page was opened.
  *
  * LEDMatrix draws the table itself. This only moves rows and marks them read-only, so
  * without it the table still works and saves. Nothing is ever disabled: a disabled field
@@ -168,6 +169,47 @@
         }).observe(body, {childList: true});
     }
 
+    // -- bets changed by another program -------------------------------------------
+
+    // The save sends the whole table as this page knows it, so it would drop a bet that
+    // was added through the API in the meantime, and bring back one that was removed.
+
+    async function savedRefs(pluginId) {
+        try {
+            const answer = await fetch(
+                `/api/v3/plugins/config?plugin_id=${encodeURIComponent(pluginId)}`,
+                {cache: 'no-store'});
+            if (!answer.ok) return null;
+            const config = (await answer.json()).data || {};
+            return new Set((config.bets || []).map((bet) => bet.ref).filter(Boolean));
+        } catch (error) {
+            return null;  // can't tell, so don't get in the way
+        }
+    }
+
+    const refsOnPage = (body) => new Set(Array.from(
+        body.querySelectorAll('input[name$=".ref"]')).map((field) => field.value).filter(Boolean));
+
+    function guardSave(form, body, pluginId) {
+        let known = refsOnPage(body);
+        form.addEventListener('htmx:confirm', (event) => {
+            if (event.target !== form) return;
+            event.preventDefault();
+            savedRefs(pluginId).then((saved) => {
+                const added = saved ? [...saved].filter((ref) => !known.has(ref)).length : 0;
+                const removed = saved ? [...known].filter((ref) => !saved.has(ref)).length : 0;
+                if ((added || removed) && !window.confirm(
+                    `Another program changed your bets since you opened this page (${added} added, `
+                    + `${removed} removed). Saving now undoes that. To keep its changes, press `
+                    + 'Cancel and reload the page.\n\nSave anyway?')) return;
+                event.detail.issueRequest(true);
+            });
+        });
+        form.addEventListener('htmx:afterRequest', (event) => {
+            if (event.target === form && event.detail.successful) known = refsOnPage(body);
+        });
+    }
+
     registry.register('bet-tracker-table', {
         name: 'Bet list helper',
         version: '1.0.0',
@@ -205,6 +247,7 @@
                 }
             });
             watch(body, periods);
+            if (scope !== document) guardSave(scope, body, table.dataset.pluginId || 'bet-tracker');
             settledRows(table.dataset.pluginId || 'bet-tracker').then((settled) => {
                 rowsOf(body).forEach((row) => {
                     if (settled.has(keyOf(readRow(row)))) lock(row);

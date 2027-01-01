@@ -237,6 +237,13 @@
             "maximum": 2,
             "title": "Doubleheader game",
             "description": "2 for the second game of a doubleheader"
+          },
+          "ref": {
+            "type": "string",
+            "default": "",
+            "maxLength": 64,
+            "title": "App reference",
+            "description": "Set by an app that added this bet, so it can find it again. Leave it as it is"
           }
         }
       }

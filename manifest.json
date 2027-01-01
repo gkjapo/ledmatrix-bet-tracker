@@ -1,7 +1,7 @@
 {
   "id": "bet-tracker",
   "name": "Bet Tracker",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "author": "gkjapo",
   "description": "Your sports bets with live scores: winning, losing or settled, plus profit and loss",
   "entry_point": "manager.py",
@@ -15,8 +15,12 @@
   "widgets": [
     {"name": "bet-tracker-table", "description": "Puts new bets on top of the table, locks settled ones and asks for both teams on a game total"}
   ],
+  "web_ui_actions": [
+    {"id": "bets", "type": "script", "script": "bet_tracker_api.py", "title": "Bets API", "description": "For other programs. See API.md", "ui_hidden": true}
+  ],
   "compatible_versions": [">=3.8.0"],
   "versions": [
+    {"version": "1.11.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "An API for other programs to add, list and remove bets. See API.md. The settings page now warns before a save that would undo what such a program changed."},
     {"version": "1.10.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "New settings for text brightness, grey text brightness and bold text. Words and numbers on one row now always have the same letter size."},
     {"version": "1.9.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "Keep settled bets on the panel for a number of hours or days. Fixes black logos, such as Iowa's and Wake Forest's, that could not be seen on the panel. Downloaded logos are now the versions made for dark backgrounds."},
     {"version": "1.8.1", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "Fixes team logos showing on top of another plugin's screen when a turn started while scores were being fetched."},
