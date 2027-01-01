@@ -212,9 +212,10 @@ bet, unless that left no time for the other screens in the turn before. With **H
 other plugins wait until your games end. If another plugin also has live priority and a live
 game, the two alternate, and the rest wait until that game ends.
 
-## Adding bets from your own program
+## Using it from your own program
 
-Other programs on your network can add, list and remove bets through the LEDMatrix web server.
+Other programs on your network can add, list and remove bets and read your results through the
+LEDMatrix web server.
 See [API.md](API.md), and [examples/add_bet.py](examples/add_bet.py) for a small client.
 
 If such a program changes your bets while the settings page is open, the page warns you before

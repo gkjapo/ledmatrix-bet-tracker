@@ -1,7 +1,7 @@
 {
   "id": "bet-tracker",
   "name": "Bet Tracker",
-  "version": "1.11.1",
+  "version": "1.12.0",
   "author": "gkjapo",
   "description": "Your sports bets with live scores: winning, losing or settled, plus profit and loss",
   "entry_point": "manager.py",
@@ -20,6 +20,7 @@
   ],
   "compatible_versions": [">=3.8.0"],
   "versions": [
+    {"version": "1.12.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "The API can share settled bets, totals and starting records, for apps that show your results. See API.md."},
     {"version": "1.11.1", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "Fixes Game not found for Utah's NHL team entered as UTA, which is what ESPN calls it now."},
     {"version": "1.11.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "An API for other programs to add, list and remove bets. See API.md. The settings page now warns before a save that would undo what such a program changed."},
     {"version": "1.10.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "New settings for text brightness, grey text brightness and bold text. Words and numbers on one row now always have the same letter size."},

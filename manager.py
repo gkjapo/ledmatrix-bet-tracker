@@ -18,9 +18,11 @@ from src.plugin_system.base_plugin import BasePlugin
 
 from bet_tracker_grading import (
     GAME_TOTALS, LEAGUES, NO_SCORE, OPEN_STATES, combine, find_game, judge, leg_label,
-    part_points, profit, slim_events, win_amount,
+    number, part_points, profit, slim_events, win_amount,
 )
-from bet_tracker_history import PERIODS, History, in_period, settled_time, tally
+from bet_tracker_history import (
+    PERIODS, History, in_period, settled_time, starting_totals, tally,
+)
 from bet_tracker_logos import Logos, team_key
 
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/{}/{}/scoreboard"
@@ -49,17 +51,6 @@ SHORT_LABELS = {"ALL TIME": "ALL", "NCAAF": "CFB", "NCAAM": "CBB", "WNBA": "WNB"
                 "LALIGA": "LIG", "SERIEA": "SEA", "BUND": "BUN", "LIGUE1": "LI1",
                 "SPREAD": "SPR", "OVER": "OVR", "UNDER": "UND", "DRAW": "DRW",
                 "PARLAY": "PAR", "MIXED": "MIX"}  # for panels 64 wide
-
-
-def number(value):
-    """A number from the settings, or None when the box was left empty."""
-    if value is None or isinstance(value, bool) or value == "":
-        return None
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        return None
-    return value if abs(value) < 1e9 else None  # also drops NaN and infinity
 
 
 def money(amount, sign=False):
@@ -154,17 +145,7 @@ class BetTrackerPlugin(BasePlugin):
         self.show_roi = bool(get("show_roi", False))
         self.show_leagues = bool(get("show_league_breakdown", False))
         self.show_types = bool(get("show_bet_type_breakdown", False))
-        self.start_record = [int(number(get(name)) or 0) for name in
-                             ("starting_wins", "starting_losses", "starting_pushes")]
-        self.start_profit = number(get("starting_profit")) or 0
-        self.start_leagues = self._read_start(get("starting_leagues", []))
-        # The overall numbers include the leagues. Left at 0, the leagues are added up.
-        if not any(self.start_record):
-            self.start_record = [sum(column) for column in zip(
-                [0, 0, 0], *(start["record"] for start in self.start_leagues.values()))]
-        if not self.start_profit:
-            self.start_profit = round(sum(
-                start["profit"] for start in self.start_leagues.values()), 2)
+        self.start_record, self.start_profit, self.start_leagues = starting_totals(self.config)
         self.settled_days = int(get("settled_days", 1))  # or hours
         self.settled_hours = get("settled_unit", "days") == "hours"
         self.seconds_per_bet = int(get("seconds_per_bet", 6))
@@ -181,24 +162,6 @@ class BetTrackerPlugin(BasePlugin):
     def _percent(value, default):
         value = number(value)
         return min(100, max(10, default if value is None else value)) / 100
-
-    @staticmethod
-    def _read_start(rows):
-        """league -> its record and profit from before the plugin was used."""
-        leagues = {}
-        for row in rows if isinstance(rows, list) else []:
-            if not isinstance(row, dict) or (row.get("league") or "nfl") not in LEAGUES:
-                continue
-            record = [max(0, int(number(row.get(name)) or 0))
-                      for name in ("wins", "losses", "pushes")]
-            profit = number(row.get("profit")) or 0
-            if not any(record) and not profit:
-                continue  # a row that was added but not filled in
-            start = leagues.setdefault(row.get("league") or "nfl",
-                                       {"record": [0, 0, 0], "profit": 0})
-            start["record"] = [a + b for a, b in zip(start["record"], record)]
-            start["profit"] += profit
-        return leagues
 
     def _read_tickets(self, rows):
         """The table as a list of bets, each a list of legs. Parlay rows are joined."""

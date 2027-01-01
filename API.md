@@ -1,6 +1,6 @@
 # Bet Tracker API
 
-Lets your own programs add bets, list them and remove them. It changes the same **Bets**
+Lets your own programs add bets, list them, remove them and read your results. It changes the same **Bets**
 table as the settings page, so everything you add shows up there too.
 
 It uses the LEDMatrix web server you already have: no extra port and nothing to turn on.
@@ -82,7 +82,7 @@ The answer:
 
 `{"do": "list"}` gives `{"status": "success", "bets": [...]}`, every row of the table with the
 fields above. Bets typed in by hand have no `ref`. `result` is what was entered, so a bet
-that Bet Tracker settled from the score still says `auto`.
+that Bet Tracker settled from the score still says `auto`. See [Results](#results) for those.
 
 ## Remove bets
 
@@ -94,6 +94,36 @@ To change a bet that hasn't settled, remove it and add it again.
 
 After removing a settled bet, wait a minute before adding another bet on the same game.
 Otherwise Bet Tracker may take the new one for a correction of the old one.
+
+## Results
+
+`{"do": "results"}` gives every settled bet, also those whose row was deleted, and the totals
+as the panel shows them. It changes nothing. It needs Bet Tracker 1.12.0.
+
+```json
+{"status": "success", "today": "2027-01-11",
+ "totals": {"today": {"record": [1, 0, 0], "profit": 18.18, "roi": 90.9}, "week": {}, "month": {}, "year": {}, "all": {}},
+ "open": {"bets": 2, "at_risk": 40},
+ "starting": {"record": [10, 8, 1], "profit": 55, "leagues": {"nfl": {"record": [10, 8, 1], "profit": 55}}},
+ "settled": [{"state": "won", "profit": 18.18, "risked": 20, "day": "2027-01-11", "league": "nfl",
+              "kind": "spread", "settled_at": 1799715600, "legs": [{"league": "nfl", "team": "KC"}]}]}
+```
+
+(Shortened: each period has the same fields as `today`, and each leg the fields of a table row.)
+
+| Field | What it is |
+|---|---|
+| `today` | The date in LEDMatrix's time zone. Weeks start on Monday |
+| `record` | Won, lost, pushed |
+| `roi` | Profit as a percentage of the amount risked. `null` if nothing was |
+| `open` | Bets that haven't settled, as of the plugin's last look at the scores |
+| `starting` | What was entered as the starting record. It is included in `totals.all` only, never in `roi` |
+| `state` | `won`, `lost` or `push` |
+| `risked` | The stake, or 0 for a bonus bet |
+| `day` | The date of the game, or of a parlay's last one. It can be empty |
+| `league` | As above, or `mixed` for a parlay across leagues |
+| `kind` | The `bet_type`, or `parlay` |
+| `settled_at` | About when it settled, in seconds since 1970 |
 
 ## When something is wrong
 

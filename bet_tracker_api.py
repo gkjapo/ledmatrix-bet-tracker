@@ -1,4 +1,4 @@
-"""Lets other programs add, list and remove bets. API.md says how to call it.
+"""Lets other programs add, list and remove bets, and read how they ended. API.md says how to call it.
 
 The LEDMatrix web server runs this file for each call to its plugin action address, with
 the request as JSON on standard input, and sends back the JSON printed here. So there is
@@ -14,10 +14,14 @@ import os
 import sys
 import uuid
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from bet_tracker_grading import GAME_TOTALS, LEAGUES
+from bet_tracker_history import (
+    PERIODS, in_period, read_saved, settled_time, starting_totals, tally,
+)
 
 HERE = Path(__file__).resolve().parent
 NEED_LINE = ("spread", "over", "under", "team_over", "team_under")
@@ -34,7 +38,7 @@ def handle(request, rows, schema):
     actions = {"add": (_add, {"bets"}), "list": (_list, set()), "remove": (_remove, {"refs"})}
     name = request.get("do")
     if not isinstance(name, str) or name not in actions:
-        raise Refused('"do" must be "add", "list" or "remove"')
+        raise Refused('"do" must be "add", "list", "remove" or "results"')
     action, allowed = actions[name]
     unknown = sorted(set(request) - allowed - {"do"})
     if unknown:
@@ -74,6 +78,42 @@ def _add(request, rows, schema):
     if len(rows) + len(fresh) > most:
         raise Refused(f"the table holds {most} bets and has {len(rows)}: delete some first")
     return {"added": [bet["ref"] for bet in fresh], "existing": existing}, fresh + rows
+
+
+def results(saved, section, today):
+    """Every settled bet, and the totals as the panel shows them."""
+    settled = [bet for bet in saved if bet["result"]]
+    waiting = [bet["legs"] for bet in saved if bet["in_table"] and not bet["result"]]
+    at_risk = 0
+    for legs in waiting:
+        priced = next((leg for leg in legs if leg["stake"] is not None), legs[0])
+        at_risk += 0 if priced["bonus"] else priced["stake"] or 0
+    record, profit, leagues = starting_totals(section)
+    totals = {period: tally([bet["result"] for bet in settled
+                             if in_period(bet["result"], period, today)]) for period in PERIODS}
+    whole = totals["all"]
+    whole["record"] = [a + b for a, b in zip(whole["record"], record)]
+    whole["profit"] = round(whole["profit"] + profit, 2)
+    return {"today": today.isoformat(), "totals": totals,
+            "open": {"bets": len(waiting), "at_risk": round(at_risk, 2)},
+            "starting": {"record": record, "profit": profit, "leagues": leagues},
+            "settled": [{**bet["result"], "settled_at": int(settled_time(bet)),
+                         "legs": [_row(leg) for leg in bet["legs"]]} for bet in settled]}
+
+
+def _row(leg):
+    """A saved leg, under the names that the Bets table uses."""
+    names = {"day": "game_date", "bonus": "bonus_bet"}
+    return {"period": "game", "opponent": "",  # bets from before these existed
+            **{names.get(name, name): value for name, value in leg.items()}}
+
+
+def _today(config):
+    try:
+        zone = ZoneInfo(config.get("timezone") or "UTC")
+    except (KeyError, ValueError, OSError, AttributeError, TypeError):
+        zone = timezone.utc
+    return datetime.now(zone).date()
 
 
 def _ref(row):
@@ -168,6 +208,15 @@ def run(text, root):
         section = config.get(plugin_id)
         if not isinstance(section, dict):
             raise Refused("open Bet Tracker's settings page and save it once first")
+        if isinstance(request, dict) and request.get("do") == "results":
+            if len(request) > 1:
+                raise Refused("results doesn't take anything else")
+            try:
+                saved = read_saved(
+                    Path(root, "assets/plugins", plugin_id, "uploads/history.json"))
+            except ValueError as error:
+                raise RuntimeError(str(error)) from None
+            return results(saved, section, _today(config))
         rows = section.get("bets")
         rows = rows if isinstance(rows, list) else []
         answer, after = handle(request, rows, schema)

@@ -312,6 +312,17 @@ def _settle(value):
 
 # -- judging the whole bet -------------------------------------------------
 
+def number(value):
+    """A number from the settings, or None when the box was left empty."""
+    if value is None or isinstance(value, bool) or value == "":
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if abs(value) < 1e9 else None  # also drops NaN and infinity
+
+
 def win_amount(stake, odds):
     """Profit on a win at American odds, or None if those are not odds."""
     if odds is None or -100 < odds < 100:

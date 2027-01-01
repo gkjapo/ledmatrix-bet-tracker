@@ -5,12 +5,14 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 import src
 from bet_tracker_api import Refused, handle
+from bet_tracker_history import PERIODS, History
 from test_bet_tracker import make
 
 HERE = Path(__file__).resolve().parent
@@ -189,3 +191,75 @@ def test_calls_at_the_same_moment_all_count(root):
         codes = list(pool.map(lambda n: call(root, {"do": "add", "bets": [bet(ref=str(n))]})[0],
                               range(6)))
     assert codes == [0] * 6 and len(saved(root)["bet-tracker"]["bets"]) == 6
+
+
+# -- results ---------------------------------------------------------------------------
+
+
+def followed(root, rows, **config):
+    """A plugin that has followed these bets and saved its history where the API looks."""
+    plugin = make([], [], show_summary=True, summary_periods=list(PERIODS),
+                  show_league_breakdown=True, **config)
+    plugin.history = History(root / "assets/plugins/bet-tracker/uploads/history.json",
+                             plugin.logger)
+    plugin.api.get.return_value = None
+    plugin.on_config_change({**plugin.config, "bets": rows})
+    save(root, {"bet-tracker": plugin.config})
+    return plugin
+
+
+def results_rows():
+    days = [(date.today() - timedelta(days=ago)).isoformat() for ago in (0, 3, 40, 400)]
+    return [bet(ref="", game_date=days[0], result="won"),
+            bet(ref="", game_date=days[1], result="lost", team="BUF", stake=50),
+            bet(ref="", game_date=days[2], result="push", league="nba", team="LAL"),
+            bet(ref="", game_date=days[3], result="won", stake=None, team="PHI"),
+            bet(ref="", game_date="", result="won", bonus_bet=True, team="DAL"),
+            bet(ref="", game_date=days[0], result="won", parlay="P", stake=10, odds=260),
+            bet(ref="", game_date=days[0], result="won", parlay="P", stake=None, odds=None,
+                league="nba", team="BOS"),
+            bet(ref="", game_date="2099-01-01", team="NYG", stake=30),
+            bet(ref="", game_date="2099-01-01", team="NYJ", stake=40, bonus_bet=True)]
+
+
+def test_results_are_the_panels_own_numbers(root):
+    plugin = followed(root, results_rows(), starting_wins=5, starting_profit=12.5,
+                      starting_leagues=[{"league": "nhl", "wins": 2, "losses": 1}])
+    code, answer = call(root, {"do": "results"})
+    assert code == 0
+    cards = {c["period"]: c for c in plugin.data["cards"] if c.get("summary")}
+    for period, card in cards.items():
+        total = answer["totals"][period]
+        assert (total["record"], total["profit"], total["roi"]) == (
+            card["record"], card["total"], card["roi"]), period
+    assert answer["open"] == {"bets": cards["all"]["open_bets"], "at_risk": cards["all"]["at_risk"]}
+    assert answer["open"] == {"bets": 2, "at_risk": 30}
+    assert answer["starting"] == {"record": [5, 0, 0], "profit": 12.5, "leagues": {
+        "nhl": {"record": [2, 1, 0], "profit": 0}}}
+    assert len(answer["settled"]) == 6
+    [parlay] = [b for b in answer["settled"] if b["kind"] == "parlay"]
+    assert parlay["league"] == "mixed" and parlay["profit"] == 26 and len(parlay["legs"]) == 2
+    assert {"game_date", "bonus_bet", "team", "line"} <= set(parlay["legs"][0])
+
+
+def test_results_keep_deleted_bets_and_change_nothing(root):
+    plugin = followed(root, results_rows())
+    plugin.on_config_change({**plugin.config, "bets": []})
+    path = root / "assets/plugins/bet-tracker/uploads/history.json"
+    before = path.read_bytes(), (root / "config/config.json").read_bytes()
+    answer = call(root, {"do": "results"})[1]
+    assert len(answer["settled"]) == 6 and answer["open"]["bets"] == 0
+    assert before == (path.read_bytes(), (root / "config/config.json").read_bytes())
+
+
+def test_results_without_and_with_a_damaged_history(root):
+    answer = call(root, {"do": "results"})[1]
+    assert answer["settled"] == [] and answer["totals"]["all"] == {
+        "record": [0, 0, 0], "profit": 0, "roi": None}
+    path = root / "assets/plugins/bet-tracker/uploads/history.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{")
+    code, answer = call(root, {"do": "results"})
+    assert code == 1 and "history can't be read" in answer["message"]
+    assert path.read_text() == "{"
+    assert call(root, {"do": "results", "x": 1})[0] == 1

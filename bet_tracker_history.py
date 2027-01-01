@@ -24,6 +24,8 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from bet_tracker_grading import LEAGUES, number
+
 SCHEMA_VERSION = 1
 MAX_REPLACED = 200  # results that an edit replaced; kept in the file, never counted
 
@@ -134,6 +136,45 @@ def tally(results):
         risked += result["risked"]
     return {"record": record, "profit": round(profit, 2),
             "roi": round(100 * profit / risked, 1) if risked else None}
+
+
+def starting_totals(config):
+    """(record, profit, league -> its own) from before the plugin was used."""
+    leagues, rows = {}, config.get("starting_leagues")
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or (row.get("league") or "nfl") not in LEAGUES:
+            continue
+        record = [max(0, int(number(row.get(name)) or 0))
+                  for name in ("wins", "losses", "pushes")]
+        profit = number(row.get("profit")) or 0
+        if not any(record) and not profit:
+            continue  # a row that was added but not filled in
+        start = leagues.setdefault(row.get("league") or "nfl",
+                                   {"record": [0, 0, 0], "profit": 0})
+        start["record"] = [a + b for a, b in zip(start["record"], record)]
+        start["profit"] += profit
+    record = [int(number(config.get(name)) or 0) for name in
+              ("starting_wins", "starting_losses", "starting_pushes")]
+    profit = number(config.get("starting_profit")) or 0
+    # The overall numbers include the leagues. Left at 0, the leagues are added up.
+    if not any(record):
+        record = [sum(column) for column in zip(
+            [0, 0, 0], *(start["record"] for start in leagues.values()))]
+    if not profit:
+        profit = round(sum(start["profit"] for start in leagues.values()), 2)
+    return record, profit, leagues
+
+
+def read_saved(path):
+    """The saved bets, for a program that only looks. ValueError if they can't be used."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        History._check(data)
+    except FileNotFoundError:
+        return []  # nothing has been followed yet
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise ValueError("the bet history can't be read") from None
+    return data["bets"]
 
 
 def make_result(legs, card):
