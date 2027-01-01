@@ -15,7 +15,9 @@ import pytest
 PLUGIN_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(PLUGIN_DIR))
 
-from bet_tracker_grading import combine, find_game, judge, profit, slim_events, win_amount  # noqa: E402
+from bet_tracker_grading import (  # noqa: E402
+    ALIASES, combine, find_game, judge, profit, slim_events, win_amount,
+)
 from manager import BetTrackerPlugin  # noqa: E402
 from src.plugin_system.testing import (  # noqa: E402
     MockCacheManager, MockPluginManager, VisualTestDisplayManager,
@@ -350,3 +352,21 @@ def test_schema_defaults_match_the_code():
     for name in ("hide_amounts", "show_summary", "settled_days", "seconds_per_bet", "max_duration",
                  "live_update_interval", "update_interval"):
         assert getattr(plugin, name) == props["properties"][name]["default"], name
+
+
+@pytest.mark.parametrize("espn_abbr", ["UTA", "UTAH"])
+@pytest.mark.parametrize("typed", ["UTA", "utah", "Mammoth"])
+def test_utah_is_found_whichever_way_espn_spells_it(espn_abbr, typed):
+    game = espn((espn_abbr, "Utah Mammoth", 2), ("VAN", "Vancouver Canucks", 1))
+    events = slim_events({"events": [game]})
+    found, where, _ = find_game(events, "nhl", typed)
+    assert found and where == "away"
+
+
+@pytest.mark.parametrize("league", ALIASES)
+def test_every_other_spelling_still_works_and_so_does_the_spelling_itself(league):
+    for typed, abbr in ALIASES[league].items():
+        for name in (typed, abbr):
+            game = espn((name, "Some Team", 2), ("ZZZ", "Other Side", 1))
+            events = slim_events({"events": [game]})
+            assert find_game(events, league, typed)[1] == "away"

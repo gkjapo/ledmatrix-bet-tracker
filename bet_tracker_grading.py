@@ -141,9 +141,11 @@ def _plain(text):
 def _closeness(side, league, team):
     """How surely this is the team that was typed: 0 is best. None if it isn't."""
     wanted = _plain(team)
-    short = ALIASES.get(league, {}).get(team.strip().upper(), team.strip()).lower()
+    typed = team.strip()
+    # As typed too: ESPN changes some, such as Utah's from UTAH to UTA in the NHL.
+    short = {typed.lower(), ALIASES.get(league, {}).get(typed.upper(), typed).lower()}
     names = [_plain(name) for name in side["names"]]
-    if side["abbr"].lower() == short:
+    if side["abbr"].lower() in short:
         return 0
     if wanted in names:
         return 1
