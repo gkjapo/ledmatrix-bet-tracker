@@ -37,6 +37,8 @@ GREEN, RED, AMBER = (0, 220, 70), (255, 50, 40), (255, 180, 0)
 WHITE, GREY, BLUE = (255, 255, 255), (150, 150, 150), (70, 160, 255)
 COLORS = {"won": GREEN, "winning": GREEN, "lost": RED, "losing": RED,
           "even": AMBER, "check": AMBER, "push": GREY, "upcoming": BLUE}
+# In the smallest letters a thick 8 reads as a 3.
+BOLD_LADDER = tuple(step for step in LADDER_GRID if step.family not in ("4x6", "tom-thumb"))
 ORDER = {"winning": 0, "losing": 0, "even": 0, "check": 1, "upcoming": 2}
 
 PERIOD_LABELS = {"today": "TODAY", "week": "WEEK", "month": "MONTH", "year": "YEAR",
@@ -72,6 +74,21 @@ def short_money(amount):
     if abs(amount) < 1000:
         return money(amount)
     return f"{'-' if amount < 0 else ''}${abs(amount) / 1000:.1f}k"
+
+
+def thick_pixels(font, letter):
+    """Where to draw a letter with strokes one pixel wider, from its origin's top left.
+
+    A gap of one pixel stays open, because a small 0 or 8 would turn into a block.
+    """
+    font.load_char(letter)
+    glyph, bitmap = font.glyph, font.glyph.bitmap
+    thin = {(x, y) for y in range(bitmap.rows) for x in range(bitmap.width)
+            if (bitmap.buffer[y * bitmap.pitch + x // 8] >> (7 - x % 8) & 1
+                if bitmap.pixel_mode == 1 else bitmap.buffer[y * bitmap.pitch + x] > 127)}
+    thick = thin | {(x + 1, y) for x, y in thin if (x + 2, y) not in thin}
+    down = (font.size.ascender >> 6) - glyph.bitmap_top
+    return [(x + glyph.bitmap_left, y + down) for x, y in thick]
 
 
 def percent(value):
@@ -127,6 +144,9 @@ class BetTrackerPlugin(BasePlugin):
         get = self.config.get
         self.hide_amounts = bool(get("hide_amounts", False))
         self.show_logos = bool(get("show_logos", True))
+        self.bold = get("text_thickness", "normal") == "bold"
+        self.brightness = self._percent(get("text_brightness"), 100)
+        self.grey_brightness = self._percent(get("amount_brightness"), 60)
         self.show_summary = bool(get("show_summary", True))
         chosen = get("summary_periods", ["all"])
         chosen = chosen if isinstance(chosen, list) else []
@@ -156,6 +176,11 @@ class BetTrackerPlugin(BasePlugin):
         self.live_update_interval = int(get("live_update_interval", 60))
         self.update_interval = int(get("update_interval", 1800))
         self.tickets = self._read_tickets(get("bets", []))
+
+    @staticmethod
+    def _percent(value, default):
+        value = number(value)
+        return min(100, max(10, default if value is None else value)) / 100
 
     @staticmethod
     def _read_start(rows):
@@ -775,7 +800,7 @@ class BetTrackerPlugin(BasePlugin):
         size = min(above.h, above.w * 36 // 100, (above.w - 4 * len(score) - 6) // 2)
         self._draw_logos(logos, above.left_col(size), above.right_col(size))
         middle = above.left_col(above.w - size - 2).right_col(above.w - 2 * size - 4)
-        self.draw_fit(score, middle, color=WHITE, ladder=LADDER_GRID)
+        self._write((score, middle, WHITE, "center"))
         top, mid, low = below.split_v(1, 1, 1, gap=1)
         legs, note = card["legs"], self._note(card, leg)
         cash = self._cash(card, box.w >= 88)
@@ -842,12 +867,48 @@ class BetTrackerPlugin(BasePlugin):
                 left = left.replace(long, short)
         if left and right:
             a, b = region.split_h(len(left), len(right), gap=3)
-            self.draw_fit(left, a, color=left_color, ladder=LADDER_GRID, align="left")
-            self.draw_fit(right, b, color=right_color, ladder=LADDER_GRID, align="right")
-        elif left:
-            self.draw_fit(left, region, color=left_color, ladder=LADDER_GRID, align="left")
-        elif right:
-            self.draw_fit(right, region, color=right_color, ladder=LADDER_GRID, align="right")
+        else:
+            a = b = region
+        self._write((left, a, left_color, "left"), (right, b, right_color, "right"))
+
+    def _write(self, *pieces):
+        """Draw texts that belong together, in letters of one size and thickness.
+
+        Each piece is (text, region, color, align). Empty ones are left out.
+        """
+        pieces = [piece for piece in pieces if piece[0]]
+        bold, ladder = self.bold, BOLD_LADDER if self.bold else LADDER_GRID
+        fits = [self._fit(piece, ladder, bold) for piece in pieces]
+        if bold and not all(fit.fits and hasattr(fit.font, "load_char") for fit in fits):
+            bold, ladder = False, LADDER_GRID
+            fits = [self._fit(piece, ladder, bold) for piece in pieces]
+        # Down to the smallest size that any of them needs. One that doesn't fit at
+        # all is cut off in the smallest letters, without taking the others along.
+        sizes = [step.family for step in ladder]
+        ladder = ladder[max((sizes.index(fit.family) for fit in fits if fit.fits), default=0):]
+        for piece in pieces:
+            text, region, color, align = piece
+            color = self._ink(color)
+            if not bold:
+                self.draw_fit(text, region, color=color, ladder=ladder, align=align)
+                continue
+            fit = self._fit(piece, ladder, bold)
+            step = fit.width // len(text) + 1
+            left, top = region.align_xy(step * len(text), fit.height, align, "center")
+            self.display_manager.draw.point(
+                [(left + i * step + x, top - fit.y_offset + y) for i, letter in enumerate(text)
+                 for x, y in thick_pixels(fit.font, letter)], fill=color)
+
+    def _fit(self, piece, ladder, bold):
+        """A thick letter is one pixel wider."""
+        text, region = piece[:2]
+        width = region.w - len(text) if bold else region.w
+        return self.layout.fit_text(text, (width, region.h), ladder=ladder, ellipsis=False)
+
+    def _ink(self, color):
+        if color == GREY:
+            color = (255 * self.grey_brightness,) * 3
+        return tuple(round(part * self.brightness) for part in color)
 
     def _draw_summary(self, card):
         box = self.layout.bounds.inset(1)
@@ -911,9 +972,9 @@ class BetTrackerPlugin(BasePlugin):
             widths = widths[:2]
             table = [[label, (record, ink)] for label, (record, _), (_, ink) in table]
         # Rows keep their height when the last card has fewer of them.
+        pieces = []
         for region, cells in zip(box.split_v(*[1] * card["size"], gap=1), table):
             for i, (area, (text, ink)) in enumerate(zip(
                     region.split_h(*widths, gap=3 if wide else 2), cells)):
-                if text:
-                    self.draw_fit(text, area, color=ink, ladder=LADDER_GRID,
-                                  align="left" if i == 0 else "right")
+                pieces.append((text, area, ink, "left" if i == 0 else "right"))
+        self._write(*pieces)

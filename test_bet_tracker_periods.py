@@ -261,5 +261,5 @@ def test_a_long_team_total_keeps_its_line_on_a_narrow_panel():
     plugin.draw_fit = lambda text, *args, **kw: drawn.append(text)
     box = plugin.layout.bounds
     for width in (64, 60, 56):
-        plugin._pair(box.left_col(width), "LAL 2H TT U110.5", "", None, None)
+        plugin._pair(box.left_col(width), "LAL 2H TT U110.5", "", (1, 1, 1), (1, 1, 1))
     assert drawn == ["LAL 2H TT U110.5", "LAL 2H TTU110.5", "LAL 2H TU110.5"]

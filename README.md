@@ -185,6 +185,9 @@ Results by bet type leave out starting totals.
 | `starting_wins`, `starting_losses`, `starting_pushes` | 0 | Your record from before you used the plugin |
 | `starting_profit` | 0 | Your profit from before; negative for a loss |
 | `starting_leagues` | empty | Your record and profit from before, for each league |
+| `text_brightness` | 100 | Brightness of all words and numbers, in percent |
+| `amount_brightness` | 60 | Brightness of grey text, such as stakes and ROI, in percent. 100 is white |
+| `text_thickness` | normal | `bold` for thicker letters. They may be smaller, and rows without room stay normal |
 | `settled_days` | 1 | How long a finished bet keeps its own screen, in hours or days |
 | `settled_unit` | days | `hours` from when the bet settles, or `days` from the day of its game |
 | `seconds_per_bet` | 6 | Time per screen, unless it has its own below. A parlay gets at least 3 seconds per leg |

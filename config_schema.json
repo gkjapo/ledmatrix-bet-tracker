@@ -525,6 +525,38 @@
         }
       }
     },
+    "text_brightness": {
+      "type": "integer",
+      "default": 100,
+      "minimum": 10,
+      "maximum": 100,
+      "title": "Text Brightness",
+      "description": "Percent. Dims all words and numbers, but not logos"
+    },
+    "amount_brightness": {
+      "type": "integer",
+      "default": 60,
+      "minimum": 10,
+      "maximum": 100,
+      "title": "Grey Text Brightness",
+      "description": "Percent, for text that is normally grey, such as stakes, amounts at risk and ROI. 100 makes it as white as the rest"
+    },
+    "text_thickness": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "bold"
+      ],
+      "default": "normal",
+      "title": "Text Thickness",
+      "description": "Bold text may get smaller to fit. Rows with no room for it stay normal",
+      "x-options": {
+        "labels": {
+          "normal": "Normal",
+          "bold": "Bold"
+        }
+      }
+    },
     "settled_days": {
       "type": "integer",
       "default": 1,
@@ -665,6 +697,9 @@
     "bets_table",
     "hide_amounts",
     "show_logos",
+    "text_brightness",
+    "amount_brightness",
+    "text_thickness",
     "show_summary",
     "summary_periods",
     "show_roi",
