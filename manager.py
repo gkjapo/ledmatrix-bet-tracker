@@ -16,8 +16,8 @@ from src.plugin_system import base_plugin
 from src.plugin_system.base_plugin import BasePlugin
 
 from bet_tracker_grading import (
-    LEAGUES, NO_SCORE, OPEN_STATES, combine, find_game, judge, leg_label, part_points,
-    profit, slim_events, win_amount,
+    GAME_TOTALS, LEAGUES, NO_SCORE, OPEN_STATES, combine, find_game, judge, leg_label,
+    part_points, profit, slim_events, win_amount,
 )
 from bet_tracker_history import PERIODS, History, in_period, tally
 from bet_tracker_logos import Logos, team_key
@@ -170,7 +170,15 @@ class BetTrackerPlugin(BasePlugin):
         """The table as a list of bets, each a list of legs. Parlay rows are joined."""
         tickets, parlays = [], {}
         for row in rows if isinstance(rows, list) else []:
-            if not isinstance(row, dict) or not (str(row.get("team") or "").strip()):
+            if not isinstance(row, dict):
+                continue
+            bet_type = row.get("bet_type") or "moneyline"
+            team, opponent = (str(row.get(name) or "").strip() for name in ("team", "opponent"))
+            if bet_type not in GAME_TOTALS:
+                opponent = ""  # left over from before the bet was changed; its box is hidden
+            elif not team:
+                team, opponent = opponent, ""
+            if not team:
                 continue
             league = row.get("league") or "nfl"
             if league not in LEAGUES:
@@ -180,9 +188,9 @@ class BetTrackerPlugin(BasePlugin):
                 date.fromisoformat(day)
             except ValueError:
                 day = ""
-            leg = {"league": league, "day": day, "team": str(row["team"]).strip(),
+            leg = {"league": league, "day": day, "team": team, "opponent": opponent,
                    "period": row.get("period") or "game",
-                   "bet_type": row.get("bet_type") or "moneyline",
+                   "bet_type": bet_type,
                    "line": number(row.get("line")), "odds": number(row.get("odds")),
                    "stake": number(row.get("stake")), "payout": number(row.get("payout")),
                    "bonus": bool(row.get("bonus_bet", False)),
@@ -239,7 +247,8 @@ class BetTrackerPlugin(BasePlugin):
 
     def _wait(self, leg, stored, now, today):
         """Seconds a stored day stays good for this leg; None once the game is final."""
-        event, _, _ = find_game(stored["events"], leg["league"], leg["team"], leg["game_number"])
+        event, _, _ = find_game(stored["events"], leg["league"], leg["team"],
+                                leg["game_number"], leg["opponent"])
         if event and leg["period"] != "game" and "periods" not in event["home"]:
             return 0  # stored by a version before 1.5, which left these out
         if event and event["state"] == "post" and event["completed"]:
@@ -416,7 +425,7 @@ class BetTrackerPlugin(BasePlugin):
                 view.update(state="upcoming", clock=self._short_date(leg["day"]))
             return view
         event, where, reason = find_game(stored["events"], leg["league"], leg["team"],
-                                         leg["game_number"])
+                                         leg["game_number"], leg["opponent"])
         view["known"], view["found"] = True, manual or event is not None
         if event is None:
             if not manual:

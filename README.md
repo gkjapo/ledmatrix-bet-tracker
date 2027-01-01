@@ -20,9 +20,10 @@ New rows go to the top.
 |---|---|
 | League | NFL, college football, NBA, men's college basketball, WNBA, MLB, NHL, or a soccer league |
 | Game date | The day of the game, US Eastern time |
-| Team | `KC`, `Chiefs` or `Kansas City`. For an over or under, either team |
-| Period | Full game, or the half, quarter, hockey period or first innings the bet is on |
 | Bet | Moneyline, spread, over, under, team total over or under, or draw (soccer) |
+| Team | `KC`, `Chiefs` or `Kansas City` |
+| Other team | Appears for an over or under: enter both teams, in any order |
+| Period | Full game, or the half, quarter, hockey period or first innings the bet is on |
 | Line | `-3.5` for a spread, `47.5` for a total, `24.5` for a team total. Empty for a moneyline |
 | Odds | American odds: `-110`, `150` |
 | Stake $ | What you bet |
@@ -45,7 +46,10 @@ basketball, but not in the 4th quarter or in a hockey period. A tied period is a
 moneyline, except in soccer. If your sportsbook does it differently, set **Result** yourself.
 
 **Team totals:** choose **Team total over** or **Team total under**, and enter the team whose
-points count. For other totals, either team will do.
+points count.
+
+**Game totals:** an over or under counts both teams' points, so enter both. Rows with only one
+team, such as those from before version 1.7, still work.
 
 **Parlays:** one row per leg, all with the same name under **Parlay** (such as `A`).
 Put the stake and the *total* odds on one of the rows, and leave them empty on the others.
@@ -81,6 +85,7 @@ have text only.
 | Message | What to do |
 |---|---|
 | Game not found | Check the date, league and team |
+| Check the teams | The two teams don't play each other that day. Check both names and the date |
 | Which team? | More than one team matches. Use the short name, such as `NYG` |
 | Add the line / Check the odds / Add the date | Fill in that box |
 | Wrong period | The league doesn't play that period. Choose another |

@@ -1,6 +1,7 @@
 /*
  * Improves the Bets table on the settings page: new bets go to the top, and settled bets
- * are locked until you unlock them, and Period offers only what the league plays.
+ * are locked until you unlock them, Period offers only what the league plays, and a box
+ * for the other team appears on overs and unders.
  *
  * LEDMatrix draws the table itself. This only moves rows and marks them read-only, so
  * without it the table still works and saves. Nothing is ever disabled: a disabled field
@@ -13,6 +14,8 @@
 
     const HELP = 'New bets go to the top. Settled bets are locked; use the lock button on a row to correct one.';
 
+    const GAME_TOTALS = ['over', 'under'];
+
     // -- which rows are settled ---------------------------------------------------
 
     const number = (value) => {
@@ -24,6 +27,7 @@
     // The same row in the form and in the history file must give the same text.
     const keyOf = (bet) => JSON.stringify([
         bet.league || 'nfl', bet.day || '', String(bet.team || '').trim().toLowerCase(),
+        String(bet.opponent || '').trim().toLowerCase(),
         bet.game_number || 1, bet.period || 'game', bet.bet_type || 'moneyline', number(bet.line), number(bet.odds),
         number(bet.stake), number(bet.payout), Boolean(bet.bonus), bet.result || 'auto'
     ]);
@@ -33,8 +37,12 @@
         row.querySelectorAll('input[name], select[name]').forEach((field) => {
             values[field.name.replace(/^.*\.\d+\./, '')] = field.value;
         });
+        // As the plugin reads them: the other team counts only on a game total.
+        let team = (values.team || '').trim();
+        let opponent = GAME_TOTALS.includes(values.bet_type) ? (values.opponent || '').trim() : '';
+        if (!team) [team, opponent] = [opponent, ''];
         return {
-            league: values.league, day: values.game_date, team: values.team,
+            league: values.league, day: values.game_date, team: team, opponent: opponent,
             game_number: number(values.game_number), period: values.period, bet_type: values.bet_type,
             line: values.line, odds: values.odds, stake: values.stake, payout: values.payout,
             bonus: /^(true|1)$/i.test(values.bonus_bet || ''), result: values.result
@@ -112,6 +120,16 @@
         });
     }
 
+    // -- both teams for a game total -----------------------------------------------
+
+    function offerOpponent(row) {
+        const type = row.querySelector('select[name$=".bet_type"]');
+        const opponent = row.querySelector('input[name$=".opponent"]');
+        if (!type || !opponent) return;
+        // Hidden, not removed: it is still sent on save, and the column keeps its width.
+        opponent.style.visibility = GAME_TOTALS.includes(type.value) ? '' : 'hidden';
+    }
+
     // -- new rows on top ----------------------------------------------------------
 
     const rowsOf = (body) => Array.from(body.querySelectorAll('.array-table-row'));
@@ -137,6 +155,7 @@
             fresh.forEach((row) => {
                 known.add(row);
                 offerPeriods(row, periods);
+                offerOpponent(row);
             });
             const removed = changes.some((change) => change.removedNodes.length);
             // One row added at the end is the Add button. Anything else, such as a table
@@ -175,10 +194,14 @@
                 table.prepend(add);
             }
             const periods = (config['x-widget-config'] || {}).periods || {};
-            rowsOf(body).forEach((row) => offerPeriods(row, periods));
+            rowsOf(body).forEach((row) => {
+                offerPeriods(row, periods);
+                offerOpponent(row);
+            });
             body.addEventListener('change', (event) => {
                 if (event.target.matches('select')) {
                     offerPeriods(event.target.closest('tr'), periods);
+                    offerOpponent(event.target.closest('tr'));
                 }
             });
             watch(body, periods);

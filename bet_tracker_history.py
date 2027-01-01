@@ -27,15 +27,17 @@ MAX_REPLACED = 200  # results that an edit replaced; kept in the file, never cou
 
 GAME = ("league", "day", "team", "game_number")
 PICK = GAME + ("period", "bet_type", "line")
-FIELDS = PICK + ("odds", "stake", "payout", "bonus", "result")
+# The opponent only helps to find the game, so adding it never makes another bet.
+FIELDS = PICK + ("opponent", "odds", "stake", "payout", "bonus", "result")
 PERIODS = ("today", "week", "month", "year", "all")
 
 
 # -- which old bet is this row? --------------------------------------------
 
 def _part(leg, fields):
-    # Bets saved before 1.5 have no period: they were all on the whole game.
-    return tuple(leg[f].casefold() if f == "team" else
+    # Bets saved before 1.5 have no period: they were all on the whole game. Those
+    # saved before 1.7 have no opponent.
+    return tuple(leg.get(f, "").casefold() if f in ("team", "opponent") else
                  leg.get(f, "game") if f == "period" else leg[f] for f in fields)
 
 

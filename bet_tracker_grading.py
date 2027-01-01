@@ -54,7 +54,8 @@ PARTS = {
     "soccer": {"1h": (1, 1), "2h": (2, 2)},
 }
 PART_LABELS = {"i1": "1INN"}  # the others are their own name in capitals
-TOTALS = ("over", "under", "team_over", "team_under")
+GAME_TOTALS = ("over", "under")  # on both teams' points
+TOTALS = GAME_TOTALS + ("team_over", "team_under")
 NO_SCORE = "No period score"
 
 OPEN_STATES = ("upcoming", "winning", "losing", "even", "check")
@@ -137,35 +138,56 @@ def _plain(text):
     return " ".join(re.sub(r"[^a-z0-9& ]+", " ", text.lower()).split())
 
 
-def find_game(events, league, team, game_number=1):
-    """(event, "home"/"away", "") for the team, or (None, None, reason)."""
+def _closeness(side, league, team):
+    """How surely this is the team that was typed: 0 is best. None if it isn't."""
     wanted = _plain(team)
-    if not wanted:
-        return None, None, "Add a team"
     short = ALIASES.get(league, {}).get(team.strip().upper(), team.strip()).lower()
+    names = [_plain(name) for name in side["names"]]
+    if side["abbr"].lower() == short:
+        return 0
+    if wanted in names:
+        return 1
+    return 2 if wanted and any(f" {wanted} " in f" {name} " for name in names) else None
 
-    def by_abbr(side):
-        return side["abbr"].lower() == short
 
-    def by_name(side):
-        return wanted in [_plain(name) for name in side["names"]]
+def _full_name(side):
+    return side["names"][0] if side["names"] else side["abbr"]
 
-    def by_part(side):
-        return any(f" {wanted} " in f" {_plain(name)} " for name in side["names"])
 
-    # The surest kind of match wins; a looser one is tried only if it finds none.
-    for test in (by_abbr, by_name, by_part):
-        hits = [(e, where) for e in events for where in ("away", "home") if test(e[where])]
-        if not hits:
-            continue
-        if len({e[where]["names"][0] if e[where]["names"] else e[where]["abbr"]
-                for e, where in hits}) > 1:
-            return None, None, "Which team?"
-        hits.sort(key=lambda hit: hit[0]["start"])
-        if game_number > len(hits):
-            return None, None, "Game not found"
-        return (*hits[game_number - 1], "")
-    return None, None, "Game not found"
+def find_game(events, league, team, game_number=1, opponent=""):
+    """(event, "home"/"away", "") for the team, or (None, None, reason).
+
+    With an opponent, only a game between the two counts."""
+    if not _plain(team):
+        return None, None, "Add a team"
+    hits = []
+    for event in events:
+        for where, other in (("away", "home"), ("home", "away")):
+            close = [_closeness(event[where], league, team)]
+            if opponent:
+                close.append(_closeness(event[other], league, opponent))
+            if None not in close:
+                hits.append((sum(close), event, where))
+    if not hits:
+        alone = opponent and any(_closeness(event[where], league, name) is not None
+                                 for event in events for where in ("away", "home")
+                                 for name in (team, opponent))
+        return None, None, "Check the teams" if alone else "Game not found"
+    # The surest kind of match wins; a looser one counts only if there is no better.
+    best = min(close for close, _, _ in hits)
+    hits = [(event, where) for close, event, where in hits if close == best]
+    if opponent:  # "Los Angeles" twice fits one game both ways round
+        hits = list({id(event): (event, where) for event, where in reversed(hits)}.values())
+        found = {frozenset((_full_name(event["away"]), _full_name(event["home"])))
+                 for event, _ in hits}
+    else:
+        found = {_full_name(event[where]) for event, where in hits}
+    if len(found) > 1:
+        return None, None, "Which team?"
+    hits.sort(key=lambda hit: hit[0]["start"])
+    if game_number > len(hits):
+        return None, None, "Game not found"
+    return (*hits[game_number - 1], "")
 
 
 # -- judging one leg -------------------------------------------------------

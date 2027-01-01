@@ -1,7 +1,7 @@
 {
   "id": "bet-tracker",
   "name": "Bet Tracker",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "author": "gkjapo",
   "description": "Your sports bets with live scores: winning, losing or settled, plus profit and loss",
   "entry_point": "manager.py",
@@ -13,10 +13,11 @@
   "vegas_participation": "scroll",
   "config_schema": "config_schema.json",
   "widgets": [
-    {"name": "bet-tracker-table", "description": "Puts new bets on top of the table and locks settled ones"}
+    {"name": "bet-tracker-table", "description": "Puts new bets on top of the table, locks settled ones and asks for both teams on a game total"}
   ],
   "compatible_versions": [">=3.8.0"],
   "versions": [
+    {"version": "1.7.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "Overs and unders on a game take both teams. Rows with one team still work. The Bet column now comes before the teams."},
     {"version": "1.6.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Separate screen times for live, upcoming and settled bets, summaries and breakdowns. A screen cut short by the end of a turn is shown again next time."},
     {"version": "1.5.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Bets on part of a game: halves, quarters, hockey periods and first innings. Adds team totals."},
     {"version": "1.4.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "New bets are added at the top of the table. Settled bets are locked, with a button to unlock one."},
@@ -25,6 +26,6 @@
     {"version": "1.1.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Settled bets are saved and still count after you delete their rows. Adds starting totals, time periods, return on investment, and results by league and bet type."},
     {"version": "1.0.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "First release."}
   ],
-  "last_updated": "2026-12-31",
+  "last_updated": "2027-01-01",
   "icon": "fas fa-receipt"
 }

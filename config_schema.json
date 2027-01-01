@@ -19,16 +19,17 @@
       "x-columns": [
         "league",
         "game_date",
-        "team",
-        "period",
         "bet_type",
+        "team",
+        "opponent",
+        "period",
         "line",
         "odds",
         "stake",
         "parlay",
         "result"
       ],
-      "description": "One row per bet. For a parlay, add one row per leg and give them all the same Parlay name; put the stake and total odds together on one of the rows. The slider button on a row holds payout, bonus bet and doubleheader",
+      "description": "One row per bet. For a parlay, add one row per leg and give them all the same Parlay name; put the stake and total odds together on one of the rows. For an over or under on the whole score, enter both teams. The slider button on a row holds payout, bonus bet and doubleheader",
       "items": {
         "type": "object",
         "title": "Bet",
@@ -85,6 +86,13 @@
             "maxLength": 40,
             "title": "Team",
             "description": "KC or Chiefs"
+          },
+          "opponent": {
+            "type": "string",
+            "default": "",
+            "maxLength": 40,
+            "title": "Other team",
+            "description": "BUF or Bills"
           },
           "period": {
             "type": "string",
