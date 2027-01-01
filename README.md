@@ -212,6 +212,12 @@ bet, unless that left no time for the other screens in the turn before. With **H
 other plugins wait until your games end. If another plugin also has live priority and a live
 game, the two alternate, and the rest wait until that game ends.
 
+## Adding bets from a Windows PC
+
+[Bet Tracker for Windows](https://github.com/gkjapo/ledmatrix-bet-tracker-windows) is an app for
+this plugin. Pick a game from a list to add a bet, and see your profit, records and settled
+bets. Its results need Bet Tracker 1.12.0 or later.
+
 ## Using it from your own program
 
 Other programs on your network can add, list and remove bets and read your results through the
