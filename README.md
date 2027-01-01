@@ -181,11 +181,19 @@ Results by bet type leave out starting totals.
 | `starting_profit` | 0 | Your profit from before; negative for a loss |
 | `starting_leagues` | empty | Your record and profit from before, for each league |
 | `settled_days` | 1 | Days a finished bet keeps its own screen |
-| `seconds_per_bet` | 6 | Time per bet. A parlay gets at least 3 seconds per leg |
+| `seconds_per_bet` | 6 | Time per screen, unless it has its own below. A parlay gets at least 3 seconds per leg |
+| `live_seconds` | empty | Time per bet while its game is on |
+| `upcoming_seconds` | empty | Time per bet before its game |
+| `settled_seconds` | empty | Time per finished bet |
+| `summary_seconds` | empty | Time per summary screen |
+| `breakdown_seconds` | empty | Time per league or bet type screen |
 | `max_duration` | 90 | Longest turn, in seconds |
 | `live_priority` | off | Stay on the panel while one of your games is on |
 | `live_update_interval` | 60 | Seconds between live score updates |
 | `update_interval` | 1800 | Seconds between checks before a game |
+
+An empty time is the same as `seconds_per_bet`. With long times, raise `max_duration` too:
+four live bets at 30 seconds need 120. Screens that don't fit in a turn come first in the next one.
 
 ## Where the logos come from
 

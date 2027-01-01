@@ -28,6 +28,7 @@ RETRY_SECONDS = 60           # after a failed fetch
 SLOW_SECONDS = 6 * 3600      # a past day whose game is missing or was postponed
 MAX_FETCHES = 12             # per update, so a long table fills in over a few
 LEG_SECONDS = 3
+SCREENS = ("live", "upcoming", "settled", "summary", "breakdown")  # each has its own timer
 HISTORY_RETRY = 300          # after the history file could not be read or written
 
 GREEN, RED, AMBER = (0, 220, 70), (255, 50, 40), (255, 180, 0)
@@ -109,6 +110,7 @@ class BetTrackerPlugin(BasePlugin):
         self.data = None  # {"cards": [...], "live": bool}; replaced whole
         self._index = 0
         self._card_started = None
+        self._card_shown = 0  # seconds, as of the last draw: other plugins' turns don't count
         self._load_config()
 
     # -- settings ----------------------------------------------------------
@@ -138,6 +140,9 @@ class BetTrackerPlugin(BasePlugin):
                 start["profit"] for start in self.start_leagues.values()), 2)
         self.settled_days = int(get("settled_days", 1))
         self.seconds_per_bet = int(get("seconds_per_bet", 6))
+        # Left empty, a screen's own timer follows seconds_per_bet.
+        self.seconds = {screen: int(number(get(f"{screen}_seconds")) or self.seconds_per_bet)
+                        for screen in SCREENS}
         self.max_duration = int(get("max_duration", 90))
         self.live_update_interval = int(get("live_update_interval", 60))
         self.update_interval = int(get("update_interval", 1800))
@@ -463,8 +468,26 @@ class BetTrackerPlugin(BasePlugin):
         data = self.data
         return bool(data and data["live"])
 
+    @staticmethod
+    def _screen(card):
+        """Which of SCREENS a card is, or None for a bet that needs attention."""
+        if card.get("summary"):
+            return "summary"
+        if card.get("breakdown"):
+            return "breakdown"
+        if not card["open"]:
+            return "settled"
+        if any(leg["live"] for leg in card["legs"]):
+            return "live"
+        return None if card["state"] == "check" else "upcoming"
+
     def _seconds(self, card):
-        return max(self.seconds_per_bet, LEG_SECONDS * len(card["legs"]))
+        seconds = self.seconds.get(self._screen(card), self.seconds_per_bet)
+        return max(seconds, LEG_SECONDS * len(card["legs"]))
+
+    def _was_seen(self, card):
+        """Whether a card the last turn ended on was up for at least half its time."""
+        return self._card_shown >= min(self._seconds(card), self.max_duration) / 2
 
     def get_display_duration(self):
         data = self.data
@@ -479,9 +502,12 @@ class BetTrackerPlugin(BasePlugin):
         if force_clear:
             self.display_manager.clear()
             if self._card_started is not None:
-                # Everything fits in a turn: start over. If not, carry on.
-                fits = sum(self._seconds(card) for card in cards) <= self.max_duration
-                self._index = 0 if fits else self._index + 1
+                # Everything fits in a turn: start over. If not, carry on, and repeat
+                # a card that had only just come up when the turn ended.
+                if sum(self._seconds(card) for card in cards) <= self.max_duration:
+                    self._index = 0
+                elif self._was_seen(cards[self._index % len(cards)]):
+                    self._index += 1
             self._card_started = now
         elif self._card_started is None:
             self._card_started = now
@@ -489,7 +515,8 @@ class BetTrackerPlugin(BasePlugin):
             self._index += 1
             self._card_started = now
         self._index %= len(cards)
-        self._draw_card(cards[self._index], now - self._card_started)
+        self._card_shown = now - self._card_started
+        self._draw_card(cards[self._index], self._card_shown)
         self.display_manager.update_display()
         return True
 

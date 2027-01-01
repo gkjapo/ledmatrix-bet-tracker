@@ -279,6 +279,64 @@ def test_every_card_gets_its_turn(monkeypatch):
     assert set(seen) == {0, 1, 2}
 
 
+def test_each_screen_has_its_own_time():
+    start = (datetime.now(timezone.utc) + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%MZ")
+    events = [espn(), espn(("DAL", "Dallas Cowboys", 0), ("NYG", "New York Giants", 0),
+                           state="pre", status="STATUS_SCHEDULED", start=start)]
+    bets = [bet(), bet(team="DAL"), bet(result="won"), bet(team="ZZZ")]
+    times = {"live_seconds": 30, "upcoming_seconds": 8, "settled_seconds": 4,
+             "summary_seconds": 10, "breakdown_seconds": 12}
+    plugin = make(bets, events, show_league_breakdown=True, max_duration=600, **times)
+    plugin.update()
+    cards = plugin.data["cards"]
+    assert {plugin._screen(c): plugin._seconds(c) for c in cards} == {
+        "live": 30, "upcoming": 8, "settled": 4, "summary": 10, "breakdown": 12, None: 6}
+    assert plugin.get_display_duration() == sum(plugin._seconds(c) for c in cards)
+
+    plugin.on_config_change({"enabled": True, "bets": bets, "seconds_per_bet": 7,
+                             "live_seconds": None, "summary_seconds": 10})
+    assert {plugin._screen(c): plugin._seconds(c) for c in plugin.data["cards"]} == {
+        "live": 7, "upcoming": 7, "settled": 7, "summary": 10, None: 7}
+
+
+def test_a_parlay_keeps_time_for_every_leg():
+    legs = [bet(parlay="A"), bet(parlay="A", team="BUF", stake=None, odds=None),
+            bet(parlay="A", bet_type="over", line=40, stake=None, odds=None)]
+    plugin = make(legs, [espn()], live_seconds=2)
+    plugin.update()
+    assert plugin._seconds(plugin.data["cards"][0]) == 9
+
+
+@pytest.mark.parametrize("shown, expected", [(3, 1), (20, 2)])
+def test_a_card_cut_short_comes_back(monkeypatch, shown, expected):
+    plugin = make([bet(), bet(team="BUF"), bet()], [espn()], live_seconds=30, max_duration=40)
+    plugin.update()
+    clock = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    plugin.display(force_clear=True)
+    clock[0] += 30
+    plugin.display()
+    assert plugin._index == 1
+    clock[0] += shown
+    plugin.display()
+    clock[0] += 300  # other plugins' turns
+    plugin.display(force_clear=True)
+    assert plugin._index == expected
+
+
+def test_a_card_longer_than_the_turn_does_not_get_stuck(monkeypatch):
+    plugin = make([bet(), bet(team="BUF")], [espn()], live_seconds=60, max_duration=10)
+    plugin.update()
+    clock = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    plugin.display(force_clear=True)
+    clock[0] += 9
+    plugin.display()
+    clock[0] += 300
+    plugin.display(force_clear=True)
+    assert plugin._index == 1
+
+
 def test_live_content():
     live, done = make([bet()], [espn()]), make([bet()], [final()])
     live.update(), done.update()

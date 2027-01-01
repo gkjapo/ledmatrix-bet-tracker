@@ -531,7 +531,57 @@
       "minimum": 2,
       "maximum": 60,
       "title": "Seconds per Bet",
-      "description": "How long each bet is shown. A parlay stays longer, so every leg can be read"
+      "description": "How long each screen is shown, unless it has its own time below. A parlay stays longer, so every leg can be read"
+    },
+    "live_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 2,
+      "maximum": 300,
+      "title": "Seconds per Live Bet",
+      "description": "How long a bet is shown while its game is being played. Empty: same as Seconds per Bet"
+    },
+    "upcoming_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 2,
+      "maximum": 300,
+      "title": "Seconds per Upcoming Bet",
+      "description": "How long a bet is shown before its game starts. Empty: same as Seconds per Bet"
+    },
+    "settled_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 2,
+      "maximum": 300,
+      "title": "Seconds per Settled Bet",
+      "description": "How long a finished bet is shown. Empty: same as Seconds per Bet"
+    },
+    "summary_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 2,
+      "maximum": 300,
+      "title": "Seconds per Summary",
+      "description": "How long each summary screen is shown. Empty: same as Seconds per Bet"
+    },
+    "breakdown_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 2,
+      "maximum": 300,
+      "title": "Seconds per Breakdown",
+      "description": "How long each league or bet type screen is shown. Empty: same as Seconds per Bet"
     },
     "max_duration": {
       "type": "integer",
@@ -586,6 +636,11 @@
     "starting_leagues",
     "settled_days",
     "seconds_per_bet",
+    "live_seconds",
+    "upcoming_seconds",
+    "settled_seconds",
+    "summary_seconds",
+    "breakdown_seconds",
     "max_duration",
     "live_priority",
     "live_update_interval",
