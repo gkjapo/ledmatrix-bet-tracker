@@ -604,7 +604,24 @@
       "type": "boolean",
       "default": false,
       "title": "Live Priority",
-      "description": "Stay on the panel while a game you bet on is being played",
+      "description": "Show your bets more often while a game you bet on is being played",
+      "x-advanced": true
+    },
+    "live_priority_style": {
+      "type": "string",
+      "enum": [
+        "turns",
+        "hold"
+      ],
+      "default": "turns",
+      "title": "Live Priority Style",
+      "description": "Take turns: your bets come back after each other plugin's turn. Hold: other plugins wait until your games end",
+      "x-options": {
+        "labels": {
+          "turns": "Take turns",
+          "hold": "Hold the panel"
+        }
+      },
       "x-advanced": true
     },
     "live_update_interval": {
@@ -651,6 +668,7 @@
     "breakdown_seconds",
     "max_duration",
     "live_priority",
+    "live_priority_style",
     "live_update_interval",
     "update_interval"
   ]

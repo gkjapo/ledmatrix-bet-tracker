@@ -1,7 +1,7 @@
 {
   "id": "bet-tracker",
   "name": "Bet Tracker",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "author": "gkjapo",
   "description": "Your sports bets with live scores: winning, losing or settled, plus profit and loss",
   "entry_point": "manager.py",
@@ -17,6 +17,7 @@
   ],
   "compatible_versions": [">=3.8.0"],
   "versions": [
+    {"version": "1.8.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "Live Priority takes turns: while one of your games is on, your bets come back after each other plugin's turn instead of holding the panel. Choose Hold the panel under Live Priority Style for the old way. Also fixes screens being left out when the Rotation page gives Bet Tracker a shorter time."},
     {"version": "1.7.0", "released": "2027-01-01", "ledmatrix_min_version": "3.8.0", "notes": "Overs and unders on a game take both teams. Rows with one team still work. The Bet column now comes before the teams."},
     {"version": "1.6.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Separate screen times for live, upcoming and settled bets, summaries and breakdowns. A screen cut short by the end of a turn is shown again next time."},
     {"version": "1.5.0", "released": "2026-12-31", "ledmatrix_min_version": "3.8.0", "notes": "Bets on part of a game: halves, quarters, hockey periods and first innings. Adds team totals."},

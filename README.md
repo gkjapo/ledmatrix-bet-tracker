@@ -193,12 +193,20 @@ Results by bet type leave out starting totals.
 | `summary_seconds` | empty | Time per summary screen |
 | `breakdown_seconds` | empty | Time per league or bet type screen |
 | `max_duration` | 90 | Longest turn, in seconds |
-| `live_priority` | off | Stay on the panel while one of your games is on |
+| `live_priority` | off | Show your bets more often while one of your games is on |
+| `live_priority_style` | take turns | With `live_priority` on: take turns with the other plugins, or hold the panel |
 | `live_update_interval` | 60 | Seconds between live score updates |
 | `update_interval` | 1800 | Seconds between checks before a game |
 
 An empty time is the same as `seconds_per_bet`. With long times, raise `max_duration` too:
 four live bets at 30 seconds need 120. Screens that don't fit in a turn come first in the next one.
+A time for Bet Tracker on LEDMatrix's Rotation page replaces `max_duration`.
+
+**Live priority:** with **Take turns**, your bets come back after each other plugin's turn while
+one of your games is on, and never cut another plugin's screen short. A turn starts with a live
+bet, unless that left no time for the other screens in the turn before. With **Hold the panel**,
+other plugins wait until your games end. If another plugin also has live priority and a live
+game, the two alternate, and the rest wait until that game ends.
 
 ## Where the logos come from
 

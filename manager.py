@@ -5,6 +5,7 @@ display() only draws them, one after another, and returns False with no bets.
 It never contacts a sportsbook.
 """
 
+import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -29,6 +30,7 @@ SLOW_SECONDS = 6 * 3600      # a past day whose game is missing or was postponed
 MAX_FETCHES = 12             # per update, so a long table fills in over a few
 LEG_SECONDS = 3
 SCREENS = ("live", "upcoming", "settled", "summary", "breakdown")  # each has its own timer
+OTHER_TURN_SECONDS = 3       # this long without drawing, and another plugin was up
 HISTORY_RETRY = 300          # after the history file could not be read or written
 
 GREEN, RED, AMBER = (0, 220, 70), (255, 50, 40), (255, 180, 0)
@@ -111,6 +113,9 @@ class BetTrackerPlugin(BasePlugin):
         self._index = 0
         self._card_started = None
         self._card_shown = 0  # seconds, as of the last draw: other plugins' turns don't count
+        self._lead = None     # a live card shown before the turn goes on where it left off
+        self._last_lead = -1
+        self._last_drawn = float("-inf")
         self._load_config()
 
     # -- settings ----------------------------------------------------------
@@ -144,6 +149,7 @@ class BetTrackerPlugin(BasePlugin):
         self.seconds = {screen: int(number(get(f"{screen}_seconds")) or self.seconds_per_bet)
                         for screen in SCREENS}
         self.max_duration = int(get("max_duration", 90))
+        self.take_turns = get("live_priority_style", "turns") != "hold"
         self.live_update_interval = int(get("live_update_interval", 60))
         self.update_interval = int(get("update_interval", 1800))
         self.tickets = self._read_tickets(get("bets", []))
@@ -210,7 +216,7 @@ class BetTrackerPlugin(BasePlugin):
         """The core calls this on save; it does not reload the plugin."""
         super().on_config_change(new_config)
         self._load_config()
-        self._index, self._card_started = 0, None
+        self._index, self._card_started, self._lead = 0, None, None
         self._publish()  # new rows appear now; their scores follow in update()
 
     # -- data --------------------------------------------------------------
@@ -475,7 +481,32 @@ class BetTrackerPlugin(BasePlugin):
 
     def has_live_content(self):
         data = self.data
-        return bool(data and data["live"])
+        live = bool(data and data["live"])
+        if not live or not self.take_turns or not self.has_live_priority():
+            return live
+        return self._my_turn()
+
+    def _my_turn(self):
+        """Whether live bets may take the panel now: once another plugin has had it.
+
+        The core holds the panel for a plugin for as long as this is True, and asks
+        in the middle of other plugins' screens too. Taking over there would cut a
+        screen short and show it again from the start, maybe forever. The core
+        doesn't say when it is asking, so this looks at which of its methods asks.
+        Anyone else gets the plain answer.
+        """
+        callers, frame = [], sys._getframe(2)
+        while frame and len(callers) < 4:
+            callers.append(frame.f_code.co_name)
+            frame = frame.f_back
+        if callers[0] in ("_still_live", "run"):  # our turn is over: hold the panel?
+            self._last_drawn = time.monotonic()
+            return False
+        if callers[0] != "_collect_live_modes":
+            return True
+        if "_scan_for_takeover" in callers or callers.count("_check_live_priority") > 1:
+            return False  # in the middle of a screen, or of the Vegas ticker
+        return time.monotonic() - self._last_drawn >= OTHER_TURN_SECONDS
 
     @staticmethod
     def _screen(card):
@@ -496,7 +527,15 @@ class BetTrackerPlugin(BasePlugin):
 
     def _was_seen(self, card):
         """Whether a card the last turn ended on was up for at least half its time."""
-        return self._card_shown >= min(self._seconds(card), self.max_duration) / 2
+        return self._card_shown >= min(self._seconds(card), self._turn_seconds()) / 2
+
+    def _turn_seconds(self):
+        """The longest a turn can be: a time on the Rotation page replaces max_duration."""
+        try:
+            chosen = number(self.global_config["display"]["display_durations"]["bet_tracker"])
+        except (AttributeError, KeyError, TypeError):
+            chosen = None
+        return chosen if chosen and chosen > 0 else self.max_duration
 
     def get_display_duration(self):
         data = self.data
@@ -510,24 +549,46 @@ class BetTrackerPlugin(BasePlugin):
         cards, now = data["cards"], time.monotonic()
         if force_clear:
             self.display_manager.clear()
+            held_up = False  # whether the last turn's first card left no time for the next
             if self._card_started is not None:
                 # Everything fits in a turn: start over. If not, carry on, and repeat
                 # a card that had only just come up when the turn ended.
-                if sum(self._seconds(card) for card in cards) <= self.max_duration:
+                if sum(self._seconds(card) for card in cards) <= self._turn_seconds():
                     self._index = 0
+                elif self._lead is not None:
+                    held_up = True
                 elif self._was_seen(cards[self._index % len(cards)]):
                     self._index += 1
+                else:
+                    held_up = True
             self._card_started = now
+            self._lead = None if held_up else self._pick_lead(cards)
         elif self._card_started is None:
             self._card_started = now
-        elif now - self._card_started >= self._seconds(cards[self._index % len(cards)]):
-            self._index += 1
+        elif now - self._card_started >= self._seconds(self._current(cards)):
+            if self._lead is None:
+                self._index += 1
+            self._lead = None
             self._card_started = now
         self._index %= len(cards)
         self._card_shown = now - self._card_started
-        self._draw_card(cards[self._index], self._card_shown)
+        self._last_drawn = now
+        self._draw_card(self._current(cards), self._card_shown)
         self.display_manager.update_display()
         return True
+
+    def _current(self, cards):
+        return cards[(self._index if self._lead is None else self._lead) % len(cards)]
+
+    def _pick_lead(self, cards):
+        """The live card to start a turn with, when the turn would start with another."""
+        if not (self.take_turns and self.has_live_priority()):
+            return None
+        live = [i for i, card in enumerate(cards) if self._screen(card) == "live"]
+        if not live or self._index % len(cards) in live:
+            return None
+        self._last_lead = next((i for i in live if i > self._last_lead), live[0])
+        return self._last_lead
 
     def get_vegas_content(self):
         data = self.data
