@@ -216,3 +216,34 @@ def test_scores_saved_by_an_older_version_still_work(tmp_path):
                              {"fetched": 1, "events": events})
     plugin.update()
     assert len(drawn(plugin, plugin.data["cards"][0])[1]) == 2
+
+
+# -- after another plugin --------------------------------------------------------------------
+
+@pytest.mark.parametrize("size", [(128, 32), (128, 64), (64, 32)])
+def test_a_turn_whose_first_frame_was_skipped_still_starts_clean(size):
+    """The core skips it while update() runs, and the request to clear goes with it."""
+    def start(force_clear):
+        plugin = make([bet()], [espn()])
+        plugin.display_manager = VisualTestDisplayManager(*size)
+        plugin.logos.images = {team_key("nfl", team): Image.new("RGBA", (40, 40), (200, 0, 0, 255))
+                               for team in ({"abbr": "BUF"}, {"abbr": "KC"})}
+        plugin.update()
+        # As the Weather plugin does: its own picture, with draw still on the old one.
+        weather = Image.new("RGB", size, (0, 0, 255))
+        plugin.display_manager.image = weather
+        plugin.display(force_clear=force_clear)
+        return plugin, weather
+
+    (usual, _), (skipped, weather) = start(True), start(False)
+    assert skipped.display_manager.image.tobytes() == usual.display_manager.image.tobytes()
+    assert weather.getcolors() == [(size[0] * size[1], (0, 0, 255))]  # left as it was
+
+
+def test_the_canvas_is_cleared_once_per_turn():
+    plugin = make([bet()], [espn()])
+    plugin.update()
+    plugin.display(force_clear=True)
+    canvas = plugin.display_manager.image
+    plugin.display()
+    assert plugin.display_manager.image is canvas

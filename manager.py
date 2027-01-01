@@ -116,6 +116,7 @@ class BetTrackerPlugin(BasePlugin):
         self._lead = None     # a live card shown before the turn goes on where it left off
         self._last_lead = -1
         self._last_drawn = float("-inf")
+        self._canvas = None   # what the last frame was drawn on
         self._load_config()
 
     # -- settings ----------------------------------------------------------
@@ -547,8 +548,13 @@ class BetTrackerPlugin(BasePlugin):
         if data is None:
             return False  # the rotation moves on instead of showing a blank panel
         cards, now = data["cards"], time.monotonic()
-        if force_clear:
+        # The core asks to clear only on a turn's first frame, and skips that frame
+        # while update() runs. The canvas is then still another plugin's, and may not
+        # be the one display_manager.draw draws on: only the logos would show, on top
+        # of that plugin's screen.
+        if force_clear or self.display_manager.image is not self._canvas:
             self.display_manager.clear()
+            self._canvas = self.display_manager.image
             held_up = False  # whether the last turn's first card left no time for the next
             if self._card_started is not None:
                 # Everything fits in a turn: start over. If not, carry on, and repeat

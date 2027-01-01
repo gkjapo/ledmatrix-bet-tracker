@@ -152,3 +152,21 @@ def test_schema():
     props = json.loads(Path(__file__).with_name("config_schema.json").read_text(
         encoding="utf-8"))["properties"]
     assert props["live_priority_style"]["default"] == "turns" and make([], []).take_turns
+
+
+def test_the_core_does_not_repeat_the_request_to_clear(tmp_path):
+    """Why display() checks the canvas itself: a skipped first frame is not made up for."""
+    harness, asked = loop.RunLoopHarness(tmp_path, horizon=40), []
+
+    class Plugin(loop.FakePlugin):
+        def display(self, display_mode=None, force_clear=False):
+            asked.append(force_clear)
+            return super().display(display_mode, force_clear)
+
+    harness.add_plugin(loop.FakePlugin("weather", ["weather"], duration=10))
+    harness.add_plugin(Plugin("bet-tracker", ["bets"], duration=20))
+    lock = harness.pm.get_plugin_lock("bet-tracker")
+    lock.acquire()  # update() is running
+    harness.clock.at(12.5, lock.release)
+    harness.run()
+    assert asked and not any(asked)
