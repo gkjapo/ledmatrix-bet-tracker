@@ -529,9 +529,25 @@
       "type": "integer",
       "default": 1,
       "minimum": 0,
-      "maximum": 30,
+      "maximum": 168,
       "title": "Keep Settled Bets For",
-      "description": "Days after its game that a finished bet still gets its own screen. It stays in the totals either way"
+      "description": "How long a finished bet still gets its own screen, in the hours or days chosen below. It stays in the totals either way"
+    },
+    "settled_unit": {
+      "type": "string",
+      "enum": [
+        "hours",
+        "days"
+      ],
+      "default": "days",
+      "title": "Hours or Days",
+      "description": "Hours count from when the bet settles. Days count from the day of its game, so 0 days is that day only",
+      "x-options": {
+        "labels": {
+          "hours": "Hours",
+          "days": "Days"
+        }
+      }
     },
     "seconds_per_bet": {
       "type": "integer",
@@ -660,6 +676,7 @@
     "starting_profit",
     "starting_leagues",
     "settled_days",
+    "settled_unit",
     "seconds_per_bet",
     "live_seconds",
     "upcoming_seconds",

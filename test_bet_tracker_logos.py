@@ -13,6 +13,7 @@ from src.plugin_system.testing import VisualTestDisplayManager
 from test_bet_tracker import bet, espn, final, make
 
 URL = "https://a.espncdn.com/i/teamlogos/soccer/500/{}.png"
+DARK = "https://a.espncdn.com/i/teamlogos/soccer/500-dark/{}.png"
 RED, BLUE = (200, 0, 0), (0, 0, 200)
 
 
@@ -55,12 +56,43 @@ def test_teams_sharing_an_abbreviation_get_their_own_logo(tmp_path, fetched):
     store = logos(tmp_path)
     store.want([("epl", team(number="337")), ("ligue1", team(number="6997"))])
     store.load()
-    assert fetched == [URL.format(337), URL.format(6997)]
+    assert fetched == [DARK.format(337), DARK.format(6997)]
     assert store.get("epl-337").getpixel((5, 5))[:3] == RED
     again = logos(tmp_path)  # after a restart they come from the disk
     again.want([("epl", team(number="337"))])
     again.load()
     assert again.get("epl-337") and len(fetched) == 2
+
+
+def test_a_logo_saved_by_an_older_version_is_replaced(tmp_path, fetched):
+    put(tmp_path / "assets/plugins/bet-tracker/logos/ncaaf-2294.png", (0, 0, 0))  # Iowa: black
+    store = logos(tmp_path)
+    store.want([("ncaaf", team("IOWA", "2294"))])
+    store.load()
+    assert fetched == [DARK.format(2294)]
+    assert store.get("ncaaf-2294").getpixel((5, 5))[:3] == RED
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_a_team_without_a_dark_version_gets_the_usual_one(tmp_path, monkeypatch, saved):
+    calls = []
+
+    def download(league, number, abbr, path, url, create_placeholder):
+        calls.append(url)
+        if "-dark" in url:
+            return False
+        put(path)
+        return True
+
+    monkeypatch.setattr(bet_tracker_logos, "download_missing_logo", download)
+    if saved:
+        put(tmp_path / "assets/plugins/bet-tracker/logos/epl-337.png")
+    store = logos(tmp_path)
+    store.want([("epl", team())])
+    store.load()
+    store.load()
+    assert calls == [DARK.format(337)] + ([] if saved else [URL.format(337)])
+    assert store.get("epl-337") and store.missing() == []
 
 
 def test_a_long_table_downloads_over_several_updates(tmp_path, fetched):
@@ -84,7 +116,7 @@ def test_a_failed_download_waits_before_the_next_try(tmp_path, monkeypatch):
     store.want([("epl", team())])
     store.load()
     store.load()
-    assert len(calls) == 1 and store.missing() == [] and store.get("epl-337") is None
+    assert len(calls) == 2 and store.missing() == [] and store.get("epl-337") is None
 
 
 @pytest.mark.parametrize("url", ["", "http://a.espncdn.com/x.png", "file:///etc/passwd",

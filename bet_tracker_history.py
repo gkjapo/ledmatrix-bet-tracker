@@ -11,6 +11,7 @@ A saved bet is a dict:
   in_table  False once the rows were deleted
   frozen    True when part of a settled parlay was deleted: the result stays as it is
   stale     True when a row was edited and the new result isn't known yet
+  settled_at  when its result was first seen, in seconds since 1970; only once settled
   result    None while open, or {"state", "profit", "risked", "day", "league", "kind"}
 """
 
@@ -18,6 +19,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -81,6 +83,22 @@ def is_edit(old, new, settled, today):
 def _likeness(old, new):
     same = sum((Counter(_key(old)) & Counter(_key(new))).values()) * len(FIELDS)
     return same + sum(a == b for x, y in zip(_key(old), _key(new)) for a, b in zip(x, y))
+
+
+def settled_time(bet):
+    """When a settled bet was settled, as near as can be told."""
+    at = bet.get("settled_at")
+    return at if isinstance(at, (int, float)) else _settled_by(bet["legs"])
+
+
+def _settled_by(legs):
+    """Now, or earlier if the games were over by then: a game on one US day has ended by
+    noon UTC on the next. So an old bet that is only now added doesn't look new."""
+    days = [leg["day"] for leg in legs if leg["day"]]
+    if not days:
+        return int(time.time())
+    noon = datetime.fromisoformat(max(days)).replace(hour=12, tzinfo=timezone.utc)
+    return int(min(time.time(), (noon + timedelta(days=1)).timestamp()))
 
 
 # -- adding up -------------------------------------------------------------
@@ -251,6 +269,8 @@ class History:
         if bet["frozen"]:
             return
         if not card["open"]:
+            if not bet["result"] or "settled_at" not in bet:
+                bet["settled_at"] = _settled_by(bet["legs"])
             bet.update(result=make_result(bet["legs"], card), stale=False)
         elif bet["result"] and card["known" if bet["stale"] else "found"]:
             # Really open again. Scores that are merely missing don't count as that.

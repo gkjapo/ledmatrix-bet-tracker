@@ -185,7 +185,8 @@ Results by bet type leave out starting totals.
 | `starting_wins`, `starting_losses`, `starting_pushes` | 0 | Your record from before you used the plugin |
 | `starting_profit` | 0 | Your profit from before; negative for a loss |
 | `starting_leagues` | empty | Your record and profit from before, for each league |
-| `settled_days` | 1 | Days a finished bet keeps its own screen |
+| `settled_days` | 1 | How long a finished bet keeps its own screen, in hours or days |
+| `settled_unit` | days | `hours` from when the bet settles, or `days` from the day of its game |
 | `seconds_per_bet` | 6 | Time per screen, unless it has its own below. A parlay gets at least 3 seconds per leg |
 | `live_seconds` | empty | Time per bet while its game is on |
 | `upcoming_seconds` | empty | Time per bet before its game |
@@ -212,9 +213,10 @@ game, the two alternate, and the rest wait until that game ends.
 
 NFL, NBA, MLB and NHL logos come with LEDMatrix. Others are downloaded once from ESPN, which
 already supplies the scores, and kept in `assets/plugins/bet-tracker/logos` in the LEDMatrix
-folder. They are kept by team number, because some teams share an abbreviation. You can
-delete that folder at any time. Logos belong to their teams. This
-plugin doesn't include any logo files; the picture at the top only shows how they look.
+folder. They are the versions made for dark backgrounds, because a black logo can't be seen on
+the panel. They are kept by team number, because some teams share an abbreviation. You can
+delete that folder at any time. Logos belong to their teams. This plugin doesn't include any
+logo files; the picture at the top only shows how they look.
 
 ## Limits
 

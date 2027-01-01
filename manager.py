@@ -20,7 +20,7 @@ from bet_tracker_grading import (
     GAME_TOTALS, LEAGUES, NO_SCORE, OPEN_STATES, combine, find_game, judge, leg_label,
     part_points, profit, slim_events, win_amount,
 )
-from bet_tracker_history import PERIODS, History, in_period, tally
+from bet_tracker_history import PERIODS, History, in_period, settled_time, tally
 from bet_tracker_logos import Logos, team_key
 
 SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/{}/{}/scoreboard"
@@ -116,6 +116,7 @@ class BetTrackerPlugin(BasePlugin):
         self._lead = None     # a live card shown before the turn goes on where it left off
         self._last_lead = -1
         self._last_drawn = float("-inf")
+        self._next_expiry = None  # when the next settled bet leaves the panel, if in hours
         self._canvas = None   # what the last frame was drawn on
         self._load_config()
 
@@ -144,7 +145,8 @@ class BetTrackerPlugin(BasePlugin):
         if not self.start_profit:
             self.start_profit = round(sum(
                 start["profit"] for start in self.start_leagues.values()), 2)
-        self.settled_days = int(get("settled_days", 1))
+        self.settled_days = int(get("settled_days", 1))  # or hours
+        self.settled_hours = get("settled_unit", "days") == "hours"
         self.seconds_per_bet = int(get("seconds_per_bet", 6))
         # Left empty, a screen's own timer follows seconds_per_bet.
         self.seconds = {screen: int(number(get(f"{screen}_seconds")) or self.seconds_per_bet)
@@ -278,6 +280,8 @@ class BetTrackerPlugin(BasePlugin):
             waits.append(HISTORY_RETRY)
         if self.show_logos and self.logos.missing():
             waits.append(0)
+        if self._next_expiry is not None:
+            waits.append(self._next_expiry - now + 1)
         if self.periods != ["all"]:  # "today" has to end at midnight
             zone = self._zone()
             tomorrow = datetime.fromtimestamp(now, zone).date() + timedelta(days=1)
@@ -326,6 +330,7 @@ class BetTrackerPlugin(BasePlugin):
         with self.history.lock:  # update() and a settings save may overlap
             today = datetime.now(self._zone()).date()
             tickets, cards, at_risk, open_bets = self.tickets, [], 0, 0
+            now, expiries = time.time(), []
             graded = [self._card(legs) for legs in tickets]
             saved = self.history.sync(tickets, graded, today)
             for legs, card, bet in zip(tickets, graded, saved):
@@ -337,10 +342,19 @@ class BetTrackerPlugin(BasePlugin):
                     open_bets += 1
                     at_risk += 0 if card["bonus"] else card["stake"]
                 days = [leg["day"] for leg in legs if leg["day"]]
-                fresh = not days or (
-                    today - date.fromisoformat(max(days))).days <= self.settled_days
-                if card["open"] or fresh:
+                if card["open"]:
+                    fresh = True
+                elif self.settled_hours:
+                    expiry = settled_time(bet) + self.settled_days * 3600
+                    fresh = now < expiry
+                    if fresh:
+                        expiries.append(expiry)
+                else:
+                    fresh = not days or (
+                        today - date.fromisoformat(max(days))).days <= self.settled_days
+                if fresh:
                     cards.append(card)
+            self._next_expiry = min(expiries, default=None)
             cards.sort(key=lambda card: (ORDER.get(card["state"], 3), card["when"]))
             results = self.history.results()
             if self.show_summary and (tickets or results or any(self.start_record)

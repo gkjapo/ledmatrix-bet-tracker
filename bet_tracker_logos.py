@@ -4,6 +4,9 @@ LEDMatrix ships the logos of the big American leagues, one file per abbreviation
 soccer and college two teams can share one (BRE is Brentford and Brest), so those are
 downloaded once from ESPN and kept by team number.
 
+Some logos, such as Iowa's, are black, which a panel shows as nothing. ESPN has a second
+version of each for dark backgrounds, so that one comes first.
+
 load() reads and downloads, so call it from update(). get() only looks in memory.
 """
 
@@ -56,25 +59,32 @@ class Logos:
         downloads = 0
         for key in self.missing():
             league, team = self.wanted[key]
-            own = self.folder / f"{key}.png"
-            image = self._read(self._shipped(league, team)) or self._read(own)
+            own, dark = self.folder / f"{key}.png", self.folder / f"{key}-dark.png"
+            image = self._read(self._shipped(league, team)) or self._read(dark)
             url = str(team.get("logo") or "")
             if image is None and self.download and "id" in team and SAFE_URL.fullmatch(url):
                 if downloads == MAX_DOWNLOADS:
                     continue  # still missing, so the next update goes on
                 downloads += 1
-                try:
-                    download_missing_logo(league, team["id"], team["abbr"], own, url,
-                                          create_placeholder=False)
-                except Exception as error:  # a logo must never cost the scores
-                    self.logger.warning("Could not download a team logo: %s", error)
-                image = self._read(own)
+                if "/500/" in url:
+                    image = self._fetch(league, team, dark, url.replace("/500/", "/500-dark/"))
+                # A few teams have only the usual version.
+                image = image or self._read(own) or self._fetch(league, team, own, url)
+            image = image or self._read(own)
             if image is None:
                 self.failed[key] = time.time()
             else:
                 self.failed.pop(key, None)
                 images[key] = image
         self.images = images
+
+    def _fetch(self, league, team, path, url):
+        try:
+            download_missing_logo(league, team["id"], team["abbr"], path, url,
+                                  create_placeholder=False)
+        except Exception as error:  # a logo must never cost the scores
+            self.logger.warning("Could not download a team logo: %s", error)
+        return self._read(path)
 
     def _shipped(self, league, team):
         abbr = team["abbr"].upper()

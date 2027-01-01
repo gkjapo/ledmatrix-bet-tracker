@@ -573,3 +573,77 @@ def test_the_settings_page_helper_is_declared():
     assert f"register('{name}'" in script
     order = schema["x-propertyOrder"]
     assert order.index("bets_table") == order.index("bets") + 1
+
+
+# -- how long settled bets stay ---------------------------------------------------------------
+
+def shown(plugin):
+    return sum(not card.get("summary") for card in (plugin.data or {"cards": []})["cards"])
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [time.time()]
+    monkeypatch.setattr(time, "time", lambda: now[0])
+    return now
+
+
+def test_hours_count_from_when_the_bet_settles(path, clock):
+    plugin = start(path, [bet()], [espn()], settled_days=3, settled_unit="hours")
+    clock[0] += 3600
+    plugin.api.get.return_value = {"events": [final()]}
+    plugin.update()
+    assert plugin.history.bets[0]["settled_at"] == int(clock[0])
+    clock[0] += 3 * 3600 - 60
+    plugin.update()
+    assert shown(plugin) == 1
+    assert plugin.get_update_interval() <= 61  # wakes up to take it off
+    clock[0] += 61
+    plugin.update()
+    assert shown(plugin) == 0 and totals(plugin)[0] == [1, 0, 0]
+
+
+def test_the_hours_go_on_after_a_restart_and_a_correction(path, clock):
+    config = {"settled_days": 2, "settled_unit": "hours"}
+    start(path, [bet()], [final()], **config)
+    clock[0] += 3600
+    plugin = start(path, [bet()], [final()], **config)
+    save(plugin, [bet(stake=50)])
+    assert shown(plugin) == 1
+    clock[0] += 3601
+    plugin.update()
+    assert shown(plugin) == 0
+
+
+def test_an_old_bet_added_late_does_not_look_new(path, clock):
+    plugin = start(path, [won()], settled_days=5, settled_unit="hours")
+    assert shown(plugin) == 0 and totals(plugin)[0] == [1, 0, 0]
+
+
+def test_bets_settled_by_an_older_version(path, clock):
+    start(path, [won(), won(game_date=TODAY)])
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    for old in saved["bets"]:
+        del old["settled_at"]
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    plugin = start(path, [won(), won(game_date=TODAY)], settled_days=5, settled_unit="hours")
+    assert shown(plugin) == 1
+
+
+def test_zero_hours_and_open_bets(path, clock):
+    plugin = start(path, [bet(), bet(team="BUF", result="lost")], [espn()],
+                   settled_days=0, settled_unit="hours")
+    assert shown(plugin) == 1
+
+
+@pytest.mark.parametrize("ago, days, expected", [(0, 0, 1), (1, 0, 0), (1, 1, 1), (2, 1, 0), (7, 7, 1)])
+def test_days_count_from_the_game(path, ago, days, expected):
+    day = (DAY - timedelta(days=ago)).isoformat()
+    plugin = start(path, [won(game_date=day)], settled_days=days)
+    assert shown(plugin) == expected and plugin._next_expiry is None
+
+
+def test_days_are_the_default():
+    props = json.loads((Path(__file__).with_name("config_schema.json")).read_text(
+        encoding="utf-8"))["properties"]
+    assert props["settled_unit"]["default"] == "days" and not make([], []).settled_hours
